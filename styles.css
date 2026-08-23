@@ -317,6 +317,7 @@ svg.chart {
   cursor: crosshair; user-select: none; -webkit-user-select: none;
 }
 svg.chart.scrubbing { cursor: grabbing; }
+svg.chart:focus-visible { outline: 2px solid var(--series-smhi); outline-offset: 3px; border-radius: 4px; }
 svg.chart text { fill: var(--text-muted); }
 svg.chart .ylab, svg.chart .xlab { font-size: 11px; }
 svg.chart .unit { font-size: 9.5px; }

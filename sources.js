@@ -29,6 +29,20 @@ const Sources = (() => {
   function cacheSet(key, value) {
     try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), v: value })); } catch { /* fullt eller privat läge */ }
   }
+  // Gamla cacheposter rensas vid start – annars växer localStorage sakta
+  // med varje sökt ort och plats tills webbläsaren sätter stopp.
+  try {
+    const now = Date.now();
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || (!k.startsWith('vd.cache.') && !k.startsWith('vd.geo.'))) continue;
+      try {
+        const { t } = JSON.parse(localStorage.getItem(k));
+        if (now - t > 24 * 3600e3) localStorage.removeItem(k);
+      } catch { localStorage.removeItem(k); }
+    }
+  } catch { /* privat läge */ }
+
   async function cached(key, producer) {
     const hit = cacheGet(key);
     if (hit) return hit;

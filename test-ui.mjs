@@ -132,6 +132,21 @@ await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
 await page.waitForTimeout(250);
 await page.screenshot({ path: 'shot-dark.png', fullPage: true });
 
+// Tangentbord: pil ned i sökfältet ska flytta fokus till första träffen
+await page.fill('#q', 'Sund');
+await page.waitForTimeout(600);
+await page.press('#q', 'ArrowDown');
+console.log('fokus i resultat:', await page.evaluate(() => document.activeElement.tagName + ':' + document.activeElement.textContent.slice(0, 9)));
+await page.press('#q', 'Escape');
+
+// Temaknappen ska även färga statusfältet (theme-color)
+await page.click('#theme');
+await page.waitForTimeout(200);
+console.log('theme-color efter toggle:', await page.evaluate(() =>
+  [...document.querySelectorAll('meta[name=theme-color]')].map((m) => m.content).join(',')));
+await page.click('#theme'); await page.click('#theme'); // tillbaka till system
+await page.waitForTimeout(200);
+
 // Uppdateringsknappen ska hämta om och sätta ny tidsstämpel
 await page.click('#refresh');
 await page.waitForTimeout(1200);

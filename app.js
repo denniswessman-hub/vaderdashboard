@@ -272,7 +272,7 @@ function dominantSymbol(symbols, rows) {
   const count = {};
   symbols.forEach((s, i) => {
     if (!s) return;
-    const hour = Number(new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', hour12: false }).format(rows[i].date));
+    const hour = Number(hourInTz(rows[i].date));
     const daytime = hour >= 7 && hour <= 19;
     const wet = SEVERITY.indexOf(s) >= SEVERITY.indexOf('drizzle');
     count[s] = (count[s] || 0) + (daytime ? 1 : 0.4) * (wet ? 1.8 : 1);
@@ -286,12 +286,14 @@ function dominantSymbol(symbols, rows) {
  * ------------------------------------------------------------------ */
 
 const $ = (id) => document.getElementById(id);
-const fmtTemp = (v) => (typeof v === 'number' ? `${v > 0 ? '' : ''}${Math.round(v)}°` : '–');
+const fmtTemp = (v) => (typeof v === 'number' ? `${Math.round(v)}°` : '–');
 const fmtNum = (v, d = 1) => (typeof v === 'number' ? v.toFixed(d).replace('.', ',') : '–');
 const timeFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, weekday: 'short' });
 const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, day: 'numeric', month: 'short' });
 const dayLongFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, weekday: 'long' });
+const hourTzFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', hour12: false });
+const hourInTz = (date) => hourTzFmt.format(date);
 const compass = (d) => ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
 
 function activeSources() {
@@ -480,9 +482,6 @@ function renderChart() {
   renderHourTable(state.grid.slice(0, hours + 1));
 }
 
-const hourInTz = (date) =>
-  new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', hour12: false }).format(date);
-
 // Väljer det steg som ger ungefär önskat antal linjer, men aldrig färre än tre
 // – annars blir gradskalan obegriplig när dygnet är jämnt.
 function niceTicks(lo, hi, count) {
@@ -543,6 +542,9 @@ function setCursor(idx) {
 }
 
 function attachScrub(svg) {
+  if (svg.dataset.scrub) return;
+  svg.dataset.scrub = '1';
+
   const at = (ev) => {
     const { rows, g } = chartCache;
     const box = svg.getBoundingClientRect();
@@ -553,7 +555,7 @@ function attachScrub(svg) {
   let dragging = false;
   svg.addEventListener('pointerdown', (ev) => {
     dragging = true;
-    svg.setPointerCapture(ev.pointerId);
+    try { svg.setPointerCapture(ev.pointerId); } catch { /* vissa webbläsare vägrar för touch */ }
     svg.classList.add('scrubbing');
     at(ev);
   });
@@ -815,24 +817,65 @@ function initSearch() {
     }, 220);
   });
 
-  input.addEventListener('blur', () => setTimeout(close, 150));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && box.classList.contains('open')) {
+      e.preventDefault();
+      box.querySelector('button[data-i]')?.focus();
+    }
+  });
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const btns = [...box.querySelectorAll('button[data-i]')];
+    const i = btns.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') (btns[i + 1] || btns[0])?.focus();
+    else if (i <= 0) input.focus();
+    else btns[i - 1].focus();
+  });
+
+  // Stäng först när fokus lämnar hela sökfältet, inte bara inmatningsrutan
+  document.querySelector('.search').addEventListener('focusout', (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) setTimeout(close, 120);
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+}
+
+const THEME_COLORS = { light: '#f4f3f0', dark: '#121211' };
+
+// Mobilens statusfält färgas via theme-color-taggarna. De är mediastyrda för
+// systemtemat; ett manuellt val skriver över båda så att fältet följer sidan.
+function syncThemeColor() {
+  const chosen = document.documentElement.dataset.theme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.content = chosen
+      ? THEME_COLORS[chosen]
+      : (m.media && m.media.includes('dark') ? THEME_COLORS.dark : THEME_COLORS.light);
+  });
 }
 
 function initTheme() {
   const saved = load(STORE.theme, null);
   if (saved) document.documentElement.dataset.theme = saved;
+  syncThemeColor();
   $('theme').addEventListener('click', () => {
     const cur = document.documentElement.dataset.theme;
     const next = cur === 'dark' ? 'light' : cur === 'light' ? '' : 'dark';
     if (next) document.documentElement.dataset.theme = next;
     else delete document.documentElement.dataset.theme;
     save(STORE.theme, next);
+    syncThemeColor();
     if (state.grid) renderChart();
   });
 }
 
 function initFavs() {
+  $('favs').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    e.preventDefault();
+    chip.click();
+  });
   $('favs').addEventListener('click', (e) => {
     const del = e.target.closest('[data-del]');
     if (del) {
