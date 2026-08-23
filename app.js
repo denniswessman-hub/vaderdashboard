@@ -616,52 +616,64 @@ function renderHourTable(rows) {
 /* ---------- 10 dygn ---------- */
 
 // Varje dygn finns redan timme för timme i rutnätet, så den utfällda raden
-// visar dygnets egen kurva i stället för en tabell som måste skrollas.
-function daySpark(day, lo, hi, maxRate) {
-  const W = 320, H = 64, top = 8, bottom = H - 14, padX = 5;
+// visar dygnets egen kurva. Den ritas i riktiga pixlar (bredden mäts från
+// listan) så att gradtal, klockslag och etiketter inte sträcks ut.
+function daySpark(day, lo, hi, maxRate, W) {
+  const H = 92, top = 18, bottom = 58, barBottom = 74, padX = 6;
   const rows = day.rows;
   const x = (i) => padX + ((W - padX * 2) * i) / Math.max(rows.length - 1, 1);
   const y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
   const parts = [];
 
+  // Natten som skuggade fält, med egen etikett när de är breda nog
   let runStart = null;
   rows.forEach((row, i) => {
     const night = !isDay(row.date);
     if (night && runStart === null) runStart = i;
     if ((!night || i === rows.length - 1) && runStart !== null) {
-      parts.push(`<rect class="sp-night" x="${x(runStart).toFixed(1)}" y="0" width="${Math.max(x(i) - x(runStart), 1).toFixed(1)}" height="${H}"/>`);
+      const x0 = x(runStart), x1 = x(i);
+      parts.push(`<rect class="sp-night" x="${x0.toFixed(1)}" y="6" width="${Math.max(x1 - x0, 1).toFixed(1)}" height="${barBottom - 6}"/>`);
+      if (x1 - x0 > 44) parts.push(`<text class="sp-night-lab" x="${((x0 + x1) / 2).toFixed(1)}" y="16" text-anchor="middle">natt</text>`);
       runStart = null;
     }
   });
 
+  // Klockslag längs botten så att kurvan har en tidsaxel
   rows.forEach((row, i) => {
-    if ([6, 12, 18].includes(Number(hourInTz(row.date)))) {
-      parts.push(`<line class="sp-tick" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="0" y2="${H - 10}"/>`);
-    }
+    const h = Number(hourInTz(row.date));
+    if (![0, 6, 12, 18].includes(h)) return;
+    parts.push(`<line class="sp-tick" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="6" y2="${barBottom}"/>`);
+    parts.push(`<text class="sp-time" x="${x(i).toFixed(1)}" y="${H - 4}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`);
   });
 
+  let wet = false;
   rows.forEach((row, i) => {
     const v = row.c.rate || 0;
     if (v <= 0.02) return;
-    const h = Math.max(1.5, (Math.min(v, maxRate) / maxRate) * 9);
-    parts.push(`<rect class="sp-bar" x="${(x(i) - 2).toFixed(1)}" y="${(H - h).toFixed(1)}" width="4" height="${h.toFixed(1)}"/>`);
+    wet = true;
+    const bh = Math.max(2, (Math.min(v, maxRate) / maxRate) * 10);
+    parts.push(`<rect class="sp-bar" x="${(x(i) - 2).toFixed(1)}" y="${(barBottom - bh).toFixed(1)}" width="4" height="${bh.toFixed(1)}" rx="1.5"/>`);
   });
+
+  parts.push(`<line class="sp-base" x1="${padX}" x2="${W - padX}" y1="${barBottom}" y2="${barBottom}"/>`);
 
   const pts = rows.map((row, i) => `${x(i).toFixed(1)},${y(row.c.temp).toFixed(1)}`);
   parts.push(`<polygon class="sp-area" points="${x(0).toFixed(1)},${bottom} ${pts.join(' ')} ${x(rows.length - 1).toFixed(1)},${bottom}"/>`);
   parts.push(`<polyline class="sp-line" points="${pts.join(' ')}"/>`);
 
-  // Dygnets högsta och lägsta timme markeras med streck – cirklar hade
-  // blivit ovala eftersom kurvan sträcks olika mycket i höjd och bredd.
+  // Dygnets högsta och lägsta timme markeras med punkt OCH gradtal – utan
+  // siffrorna säger kurvan ingenting.
   const temps = rows.map((r) => r.c.temp);
-  const mark = (i, cls) => {
-    const yy = y(temps[i]);
-    return `<line class="sp-mark ${cls}" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${(yy - 3.5).toFixed(1)}" y2="${(yy + 3.5).toFixed(1)}"/>`;
+  const mark = (i, cls, above) => {
+    const lx = Math.min(Math.max(x(i), 16), W - 16);
+    const ly = y(temps[i]);
+    return `<circle class="sp-dot ${cls}" cx="${x(i).toFixed(1)}" cy="${ly.toFixed(1)}" r="3.5"/>` +
+      `<text class="sp-lab ${cls}" x="${lx.toFixed(1)}" y="${(above ? ly - 8 : ly + 16).toFixed(1)}" text-anchor="middle">${fmtTemp(temps[i])}</text>`;
   };
-  parts.push(mark(temps.indexOf(Math.max(...temps)), 'warm'));
-  parts.push(mark(temps.indexOf(Math.min(...temps)), 'cold'));
+  parts.push(mark(temps.indexOf(Math.max(...temps)), 'warm', true));
+  parts.push(mark(temps.indexOf(Math.min(...temps)), 'cold', false));
 
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${parts.join('')}</svg>`;
+  return { svg: `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${parts.join('')}</svg>`, wet };
 }
 
 const dropletIcon =
@@ -680,6 +692,10 @@ function renderDays() {
   const maxRate = Math.max(0.4, ...days.flatMap((d) => d.rows.map((r) => r.c.rate || 0)));
 
   const openFirst = window.matchMedia('(min-width: 780px)').matches;
+  // Utfällda dygn ska överleva en omritning (auto-uppdatering, rotation)
+  const wasOpen = new Set([...document.querySelectorAll('#days .day')]
+    .map((el, i) => (el.open ? i : -1)).filter((i) => i >= 0));
+  const sparkW = Math.min(Math.max(($('days').clientWidth || 340) - 26, 240), 1200);
 
   $('days').innerHTML = days.map((d, i) => {
     const left = ((d.min - lo) / span) * 100;
@@ -696,7 +712,9 @@ function renderDays() {
         <span class="extra">${fmtNum(p.precip, 1)} mm · ${fmtNum(p.wind, 1)} m/s</span>
       </li>`;
 
-    return `<details class="day"${i === 0 && openFirst ? ' open' : ''}>
+    const spark = daySpark(d, sLo, sHi, maxRate, sparkW);
+    const isOpen = wasOpen.size ? wasOpen.has(i) : (i === 0 && openFirst);
+    return `<details class="day"${isOpen ? ' open' : ''}>
       <summary>
         <span class="dname">${i === 0 ? 'Idag' : dayFmt.format(d.date)}<small>${dateFmt.format(d.date)}</small></span>
         <svg viewBox="0 0 64 64" class="dsym" aria-label="${SYMBOL_TEXT[d.symbol] || ''}">${glyph(d.symbol, true)}</svg>
@@ -710,12 +728,12 @@ function renderDays() {
       </summary>
       <div class="detail">
         <div class="d-head">
-          <span>Timme för timme</span>
+          <span>Dygnets temperatur${spark.wet ? ' · staplar = nederbörd' : ''}</span>
           <span class="d-agree" title="Hur eniga källorna är om dygnet">
             <span class="mini"><i style="width:${pct}%;background:${pct >= 75 ? 'var(--good)' : pct >= 50 ? 'var(--warning)' : 'var(--serious)'}"></i></span>${pct} % enighet
           </span>
         </div>
-        ${daySpark(d, sLo, sHi, maxRate)}
+        ${spark.svg}
         <ul class="d-srcs">
           ${activeSources().map((s) => d.per[s.id]
             ? srcRow(sourceLabel(s), sourceColor(s.id), d.per[s.id], false)
@@ -920,7 +938,10 @@ async function boot() {
   let resizeTimer;
   const redraw = () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (state.grid) renderChart(); }, 120);
+    resizeTimer = setTimeout(() => {
+      if (state.grid) renderChart();
+      if (state.days) renderDays();
+    }, 120);
   };
   window.addEventListener('resize', redraw);
   if (window.ResizeObserver) new ResizeObserver(redraw).observe(document.querySelector('.chart-wrap'));

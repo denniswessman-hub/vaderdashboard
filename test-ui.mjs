@@ -197,9 +197,16 @@ for (const [name, w, h, dpr] of devices) {
     // Fäll ut ett dygn så att kurvan kommer med i bilden
     await mp.click('.day:nth-child(2) > summary');
     await mp.waitForTimeout(400);
-    console.log('dygnskurva:', await mp.evaluate(() =>
-      document.querySelectorAll('.day[open] svg.spark').length + ' st, kalllinjer: ' +
-      document.querySelectorAll('.day[open] .d-srcs li').length));
+    console.log('dygnskurva:', await mp.evaluate(() => {
+      const el = document.querySelector('.day[open]');
+      return JSON.stringify({
+        kurvor: el.querySelectorAll('svg.spark').length,
+        klockslag: el.querySelectorAll('.sp-time').length,
+        gradtal: [...el.querySelectorAll('.sp-lab')].map((t) => t.textContent),
+        kallrader: el.querySelectorAll('.d-srcs li').length,
+        rubrik: el.querySelector('.d-head span').textContent,
+      });
+    }));
   }
   await mp.screenshot({ path: `shot-${name}.png`, fullPage: true });
   await d.close();
