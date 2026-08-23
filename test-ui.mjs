@@ -179,6 +179,12 @@ for (const [name, w, h, dpr] of devices) {
     await mp.evaluate(() => window.scrollTo(0, 0));
     await mp.click('details.tableview > summary');
     await mp.waitForTimeout(300);
+    // Fäll ut ett dygn så att kurvan kommer med i bilden
+    await mp.click('.day:nth-child(2) > summary');
+    await mp.waitForTimeout(400);
+    console.log('dygnskurva:', await mp.evaluate(() =>
+      document.querySelectorAll('.day[open] svg.spark').length + ' st, kalllinjer: ' +
+      document.querySelectorAll('.day[open] .d-srcs li').length));
   }
   await mp.screenshot({ path: `shot-${name}.png`, fullPage: true });
   await d.close();

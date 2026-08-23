@@ -613,42 +613,113 @@ function renderHourTable(rows) {
 
 /* ---------- 10 dygn ---------- */
 
+// Varje dygn finns redan timme för timme i rutnätet, så den utfällda raden
+// visar dygnets egen kurva i stället för en tabell som måste skrollas.
+function daySpark(day, lo, hi, maxRate) {
+  const W = 320, H = 64, top = 8, bottom = H - 14, padX = 5;
+  const rows = day.rows;
+  const x = (i) => padX + ((W - padX * 2) * i) / Math.max(rows.length - 1, 1);
+  const y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
+  const parts = [];
+
+  let runStart = null;
+  rows.forEach((row, i) => {
+    const night = !isDay(row.date);
+    if (night && runStart === null) runStart = i;
+    if ((!night || i === rows.length - 1) && runStart !== null) {
+      parts.push(`<rect class="sp-night" x="${x(runStart).toFixed(1)}" y="0" width="${Math.max(x(i) - x(runStart), 1).toFixed(1)}" height="${H}"/>`);
+      runStart = null;
+    }
+  });
+
+  rows.forEach((row, i) => {
+    if ([6, 12, 18].includes(Number(hourInTz(row.date)))) {
+      parts.push(`<line class="sp-tick" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="0" y2="${H - 10}"/>`);
+    }
+  });
+
+  rows.forEach((row, i) => {
+    const v = row.c.rate || 0;
+    if (v <= 0.02) return;
+    const h = Math.max(1.5, (Math.min(v, maxRate) / maxRate) * 9);
+    parts.push(`<rect class="sp-bar" x="${(x(i) - 2).toFixed(1)}" y="${(H - h).toFixed(1)}" width="4" height="${h.toFixed(1)}"/>`);
+  });
+
+  const pts = rows.map((row, i) => `${x(i).toFixed(1)},${y(row.c.temp).toFixed(1)}`);
+  parts.push(`<polygon class="sp-area" points="${x(0).toFixed(1)},${bottom} ${pts.join(' ')} ${x(rows.length - 1).toFixed(1)},${bottom}"/>`);
+  parts.push(`<polyline class="sp-line" points="${pts.join(' ')}"/>`);
+
+  // Dygnets högsta och lägsta timme markeras med streck – cirklar hade
+  // blivit ovala eftersom kurvan sträcks olika mycket i höjd och bredd.
+  const temps = rows.map((r) => r.c.temp);
+  const mark = (i, cls) => {
+    const yy = y(temps[i]);
+    return `<line class="sp-mark ${cls}" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${(yy - 3.5).toFixed(1)}" y2="${(yy + 3.5).toFixed(1)}"/>`;
+  };
+  parts.push(mark(temps.indexOf(Math.max(...temps)), 'warm'));
+  parts.push(mark(temps.indexOf(Math.min(...temps)), 'cold'));
+
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${parts.join('')}</svg>`;
+}
+
+const dropletIcon =
+  '<svg viewBox="0 0 24 24" class="drop" aria-hidden="true"><path d="M12 3.5c3.4 4 5.5 6.8 5.5 9.4a5.5 5.5 0 0 1-11 0c0-2.6 2.1-5.4 5.5-9.4Z"/></svg>';
+
 function renderDays() {
   const days = state.days;
   const lo = Math.min(...days.map((d) => d.min));
   const hi = Math.max(...days.map((d) => d.max));
   const span = Math.max(hi - lo, 1);
 
+  // Kurvorna delar skala så att dygnen går att jämföra med blotta ögat
+  const allTemps = days.flatMap((d) => d.rows.map((r) => r.c.temp)).filter((v) => typeof v === 'number');
+  const sLo = Math.min(...allTemps) - 0.5;
+  const sHi = Math.max(...allTemps) + 0.5;
+  const maxRate = Math.max(0.4, ...days.flatMap((d) => d.rows.map((r) => r.c.rate || 0)));
+
   const openFirst = window.matchMedia('(min-width: 780px)').matches;
+
   $('days').innerHTML = days.map((d, i) => {
     const left = ((d.min - lo) / span) * 100;
-    const width = Math.max(((d.max - d.min) / span) * 100, 3);
+    const width = Math.max(((d.max - d.min) / span) * 100, 4);
     const pct = Math.round(d.agreement * 100);
+    const wet = d.precip >= 0.05;
+
+    const srcRow = (label, color, p, strong) => `
+      <li${strong ? ' class="best"' : ''}>
+        <i style="background:${color}"></i>
+        <span class="nm">${label}</span>
+        <span class="t">${fmtTemp(p.min)}–${fmtTemp(p.max)}</span>
+        <span class="desc">${SYMBOL_TEXT[p.symbol] || '–'}</span>
+        <span class="extra">${fmtNum(p.precip, 1)} mm · ${fmtNum(p.wind, 1)} m/s</span>
+      </li>`;
+
     return `<details class="day"${i === 0 && openFirst ? ' open' : ''}>
       <summary>
         <span class="dname">${i === 0 ? 'Idag' : dayFmt.format(d.date)}<small>${dateFmt.format(d.date)}</small></span>
-        <svg viewBox="0 0 64 64" width="30" height="30" aria-label="${SYMBOL_TEXT[d.symbol] || ''}">${glyph(d.symbol, true)}</svg>
-        <span class="range"><b>${fmtTemp(d.min)}</b><span class="track"><i style="left:${left}%;width:${width}%"></i></span><b>${fmtTemp(d.max)}</b></span>
-        <span class="pr">${d.precip < 0.05 ? 'Uppehåll' : `${fmtNum(d.precip, 1)} mm`}<br><small style="color:var(--text-muted)">${d.precipMax >= 0.1 ? `${fmtNum(d.precipMin, 1)}–${fmtNum(d.precipMax, 1)}` : ''}</small></span>
-        <span class="ag">${pct} % enighet</span>
+        <svg viewBox="0 0 64 64" class="dsym" aria-label="${SYMBOL_TEXT[d.symbol] || ''}">${glyph(d.symbol, true)}</svg>
+        <span class="range">
+          <b class="cold">${fmtTemp(d.min)}</b>
+          <span class="track"><i style="left:${left}%;width:${width}%"></i></span>
+          <b class="warm">${fmtTemp(d.max)}</b>
+        </span>
+        <span class="pr ${wet ? 'wet' : 'dry'}">${wet ? `${dropletIcon}${fmtNum(d.precip, 1)}` : '–'}</span>
+        <svg viewBox="0 0 24 24" class="chev" aria-hidden="true"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </summary>
       <div class="detail">
-        <table class="grid">
-          <thead><tr><th>Källa</th><th>Lägst</th><th>Högst</th><th>Nederbörd</th><th>Max vind</th><th>Väder</th></tr></thead>
-          <tbody>${activeSources().map((s) => {
-            const p = d.per[s.id];
-            if (!p) return `<tr><td>${sourceLabel(s)}</td><td colspan="5">saknar data</td></tr>`;
-            return `<tr>
-              <td><span class="swatch" style="display:inline-block;background:${sourceColor(s.id)};margin-right:6px"></span>${sourceLabel(s)}</td>
-              <td data-label="Lägst">${fmtTemp(p.min)}</td><td data-label="Högst">${fmtTemp(p.max)}</td>
-              <td data-label="Nederbörd">${fmtNum(p.precip, 1)} mm</td><td data-label="Max vind">${fmtNum(p.wind, 1)} m/s</td>
-              <td data-label="Väder">${SYMBOL_TEXT[p.symbol] || '–'}</td></tr>`;
-          }).join('')}
-          <tr><td><b>Troligaste</b></td><td data-label="Lägst"><b>${fmtTemp(d.min)}</b></td><td data-label="Högst"><b>${fmtTemp(d.max)}</b></td>
-            <td data-label="Nederbörd"><b>${fmtNum(d.precip, 1)} mm</b></td><td data-label="Max vind"><b>${fmtNum(d.wind, 1)} m/s</b></td>
-            <td data-label="Väder"><b>${SYMBOL_TEXT[d.symbol] || '–'}</b></td></tr>
-          </tbody>
-        </table>
+        <div class="d-head">
+          <span>Timme för timme</span>
+          <span class="d-agree" title="Hur eniga källorna är om dygnet">
+            <span class="mini"><i style="width:${pct}%;background:${pct >= 75 ? 'var(--good)' : pct >= 50 ? 'var(--warning)' : 'var(--serious)'}"></i></span>${pct} % enighet
+          </span>
+        </div>
+        ${daySpark(d, sLo, sHi, maxRate)}
+        <ul class="d-srcs">
+          ${activeSources().map((s) => d.per[s.id]
+            ? srcRow(sourceLabel(s), sourceColor(s.id), d.per[s.id], false)
+            : `<li><i style="background:${sourceColor(s.id)}"></i><span class="nm">${sourceLabel(s)}</span><span class="t">saknar data</span></li>`).join('')}
+          ${srcRow('Troligaste', 'var(--text-primary)', { min: d.min, max: d.max, precip: d.precip, wind: d.wind, symbol: d.symbol }, true)}
+        </ul>
       </div>
     </details>`;
   }).join('');
