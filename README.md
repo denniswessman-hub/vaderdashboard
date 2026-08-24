@@ -37,6 +37,10 @@ vanligt. Uppdateringsknappen i topplisten hämtar färska siffror förbi cachen.
 tillbaka till en flik som legat i bakgrunden mer än ett kvart hämtas nya
 prognoser automatiskt.
 
+Under diagrammet ligger en svepbar timrad – klockslag, symbol, temperatur,
+nederbörd och en vindpil per timme. Pilen pekar dit vinden blåser. Tryck på en
+timme så flyttas diagrammets markör dit, och tvärtom.
+
 Topplisten är en enda rad: platsknappen till vänster säger vilken ort du tittar
 på och fäller ut sök och positionering, favoriterna ligger som en rad chips
 under. Timtabellen öppnas i en helskärmsvy i stället för att trängas i ett kort –
@@ -85,6 +89,12 @@ Alla källor interpoleras till ett gemensamt timrutnät. Per timme gäller:
 
 Dygnsvärdena i 10-dygnslistan aggregeras per källa först och vägs samman sedan,
 så att en källa som slutar tidigare inte drar med sig hela dygnet.
+
+## Feedback
+
+Sidfoten har en knapp som öppnar ett färdigt mejl med ort, tidsspann, källor och
+webbläsare ifyllt. Adressen sätts ihop av delar i `app.js` (`FEEDBACK_TO`) först
+vid klick, så att den inte ligger läsbar i källkoden för skräppostrobotar.
 
 ## Detaljer som är lätta att missa
 

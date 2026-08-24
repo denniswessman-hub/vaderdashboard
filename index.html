@@ -82,7 +82,7 @@
     <div class="card-head">
       <div>
         <h2>Kommande <span id="rangeLabel">48</span> timmar</h2>
-        <p class="sub">Dra fingret längs diagrammet för att läsa av en enskild timme.</p>
+        <p class="sub">Dra längs diagrammet eller tryck på en timme i raden under.</p>
       </div>
       <div class="seg" role="group" aria-label="Tidsspann">
         <button type="button" data-range="24">24 h</button>
@@ -94,6 +94,10 @@
 
     <div class="chart-wrap">
       <svg class="chart" id="chart48" role="img" aria-label="Temperatur och nederbörd timme för timme"></svg>
+    </div>
+
+    <div class="hours-wrap" id="hoursWrap">
+      <div class="hours" id="hours"></div>
     </div>
 
     <div class="legend" id="legend"></div>
@@ -116,6 +120,7 @@
       <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway / Yr</a> (NLOD, CC BY 4.0) ·
       <a href="https://open-meteo.com/" target="_blank" rel="noopener">ECMWF via Open-Meteo</a> (CC BY 4.0).
       Prognoser är osäkra – sammanvägningen minskar men tar inte bort osäkerheten.</p>
+    <p><button type="button" class="linkbtn" id="feedback">Hittat något som saknas eller ser fel ut? Skicka en rad.</button></p>
   </footer>
 </div>
 

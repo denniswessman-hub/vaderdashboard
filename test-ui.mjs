@@ -137,6 +137,25 @@ await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
 await page.waitForTimeout(250);
 await page.screenshot({ path: 'shot-dark.png', fullPage: true });
 
+// Timraden ska finnas, ha vindpilar och följa markören i diagrammet
+console.log('timrad:', JSON.stringify(await page.evaluate(() => {
+  const cells = document.querySelectorAll('#hours .hcell');
+  cells[6].click();
+  return {
+    celler: cells.length,
+    vindpilar: document.querySelectorAll('#hours .arr').length,
+    forsta: cells[0].textContent.replace(/\s+/g, ' ').trim(),
+    markerad: [...document.querySelectorAll('#hours .hcell')].findIndex((c) => c.classList.contains('on')),
+    avlasning: document.querySelector('.ro-time').textContent,
+  };
+})));
+
+// Feedbackknappen ska bygga ihop adressen först vid klick
+console.log('feedback:', JSON.stringify(await page.evaluate(() => {
+  const html = document.documentElement.outerHTML;
+  return { knapp: !!document.getElementById('feedback'), adressISidan: html.includes('@gmail.com') };
+})));
+
 // Tangentbord: pil ned i sökfältet ska flytta fokus till första träffen
 await page.fill('#q', 'Sund');
 await page.waitForTimeout(600);

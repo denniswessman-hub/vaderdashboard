@@ -478,6 +478,7 @@ function renderChart() {
   svg.innerHTML = parts.join('');
 
   chartCache = { rows, x, y, g };
+  renderHours(rows);
   attachScrub(svg);
   setCursor(state.cursor ?? 0);
   renderHourTable(state.grid.slice(0, hours + 1));
@@ -501,6 +502,47 @@ function niceTicks(lo, hi, count) {
     if (!best || Math.abs(t.length - count) < Math.abs(best.length - count)) best = t;
   }
   return best || ticksFor(steps[0]);
+}
+
+/* ---------- Timraden ---------- */
+
+// Diagrammet visar hur källorna skiljer sig åt; den här raden svarar på den
+// enklare frågan "hur blir det klockan tre?". Vindpilen pekar dit vinden
+// blåser, som på sjökort och i andra väderappar.
+function windArrow(dir) {
+  if (dir === null || dir === undefined) return '';
+  return `<svg class="arr" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${Math.round(dir)}deg)">` +
+    '<path d="M12 3v15m0 0l-5-5m5 5l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
+function renderHours(rows) {
+  $('hours').innerHTML = rows.map((row, i) => {
+    const c = row.c;
+    const day = isDay(row.date);
+    const hour = Number(hourInTz(row.date));
+    const wet = (c.rate || 0) > 0.02;
+    return `<button type="button" class="hcell${day ? '' : ' night'}" data-i="${i}" aria-label="${dayFmt.format(row.date)} ${timeFmt.format(row.date)}">
+      <span class="ht">${hour === 0 ? dayFmt.format(row.date) : String(hour).padStart(2, '0')}</span>
+      <svg class="hg" viewBox="0 0 64 64" aria-hidden="true">${glyph(c.symbol, day)}</svg>
+      <span class="hv">${fmtTemp(c.temp)}</span>
+      <span class="hp${wet ? ' wet' : ''}">${wet ? fmtNum(c.rate, 1) : '·'}</span>
+      <span class="hw">${windArrow(c.dir)}<b>${c.wind === null ? '–' : Math.round(c.wind)}</b></span>
+    </button>`;
+  }).join('');
+}
+
+function highlightHour(i) {
+  const strip = $('hours');
+  const cells = strip.children;
+  for (let k = 0; k < cells.length; k++) cells[k].classList.toggle('on', k === i);
+  const cell = cells[i];
+  if (!cell) return;
+  // Håll den markerade timmen i bild utan att röra sidans egen rullning
+  const wrap = $('hoursWrap');
+  const left = cell.offsetLeft - wrap.clientWidth / 2 + cell.offsetWidth / 2;
+  if (Math.abs(wrap.scrollLeft - left) > wrap.clientWidth / 3) {
+    wrap.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
+  }
 }
 
 /* ---------- Avläsning ---------- */
@@ -533,10 +575,12 @@ function setCursor(idx) {
     <div class="ro-body">
       <svg viewBox="0 0 64 64" class="ro-glyph" aria-hidden="true">${glyph(c.symbol, isDay(row.date))}</svg>
       <span class="ro-temp">${fmtTemp(c.temp)}</span>
-      <span class="ro-desc">${SYMBOL_TEXT[c.symbol] || ''}<small>${fmtNum(c.rate, 1)} mm/h · ${c.pop === null ? '–' : Math.round(c.pop)} % regnrisk · ${fmtNum(c.wind, 1)} m/s</small></span>
+      <span class="ro-desc">${SYMBOL_TEXT[c.symbol] || ''}<small>${fmtNum(c.rate, 1)} mm/h · ${c.pop === null ? '–' : Math.round(c.pop)} % regnrisk · ${fmtNum(c.wind, 1)} m/s${c.dir === null ? '' : ' ' + compass(c.dir)}</small></span>
       <span class="ro-agree" title="Hur eniga källorna är">${Math.round(c.agreement * 100)} %<small>enighet</small></span>
     </div>
     <div class="ro-srcs">${srcs}</div>`;
+
+  highlightHour(i);
 
   const back = $('readout').querySelector('.ro-now');
   if (back) back.addEventListener('click', () => setCursor(0));
@@ -606,7 +650,7 @@ function renderHourTable(rows) {
       ${srcs.map((s) => `<td class="col-src">${row.per[s.id] ? fmtTemp(row.per[s.id].temp) : '–'}</td>`).join('')}
       <td>${fmtNum(row.c.rate, 1)}</td>
       <td>${row.c.pop === null ? '–' : Math.round(row.c.pop) + ' %'}</td>
-      <td>${fmtNum(row.c.wind, 1)}</td>
+      <td>${fmtNum(row.c.wind, 1)}${row.c.dir === null ? '' : ` <span class="dir">${compass(row.c.dir)}</span>`}</td>
       <td class="col-agree"><span class="mini"><i style="width:${pct}%;background:${pct >= 75 ? 'var(--good)' : pct >= 50 ? 'var(--warning)' : 'var(--serious)'}"></i></span>${pct} %</td>
     </tr>`;
   }).join('');
@@ -944,6 +988,40 @@ function initPlacePanel() {
 
 /* ---------- Timtabellen i helskärm ---------- */
 
+function initHourStrip() {
+  $('hours').addEventListener('click', (e) => {
+    const cell = e.target.closest('.hcell');
+    if (cell) setCursor(Number(cell.dataset.i));
+  });
+}
+
+/* ---------- Feedback ---------- */
+
+// Adressen sätts ihop först vid klick, så att den inte ligger läsbar i
+// källkoden för skräppostrobotar.
+const FEEDBACK_TO = ['dennis.wessman', 'gmail', 'com'];
+
+function initFeedback() {
+  $('feedback').addEventListener('click', () => {
+    const loc = state.loc;
+    const rader = [
+      'Skriv gärna vad du gillar, saknar eller tycker ser fel ut:',
+      '',
+      '',
+      '--- teknisk info, hjälper felsökningen ---',
+      `Plats: ${loc ? `${loc.name} (${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)})` : 'okänd'}`,
+      `Visar: ${state.range} timmar`,
+      `Källor: ${activeSources().map(sourceLabel).join(', ') || 'inga'}`,
+      `Hämtad: ${state.data ? new Date(state.data.generated).toLocaleString('sv-SE') : '–'}`,
+      `Skärm: ${window.innerWidth}×${window.innerHeight}`,
+      `Webbläsare: ${navigator.userAgent}`,
+    ];
+    const to = `${FEEDBACK_TO[0]}@${FEEDBACK_TO[1]}.${FEEDBACK_TO[2]}`;
+    location.href = `mailto:${to}?subject=${encodeURIComponent('Väderdashboard – feedback')}` +
+      `&body=${encodeURIComponent(rader.join('\n'))}`;
+  });
+}
+
 function initTableSheet() {
   const dlg = $('tableSheet');
   const toggle = $('toggleSources');
@@ -986,6 +1064,8 @@ async function boot() {
   initFavs();
   initPlacePanel();
   initTableSheet();
+  initHourStrip();
+  initFeedback();
   $('geo').addEventListener('click', () => { closePanel(); useGeolocation(); });
   $('refresh').addEventListener('click', () => { if (state.loc) refresh({ force: true }); });
 
