@@ -531,23 +531,21 @@ function renderHours(rows) {
   }).join('');
 }
 
-function highlightHour(i) {
+function highlightHour(i, scroll = true) {
   const strip = $('hours');
   const cells = strip.children;
   for (let k = 0; k < cells.length; k++) cells[k].classList.toggle('on', k === i);
   const cell = cells[i];
-  if (!cell) return;
+  if (!cell || !scroll) return;
   // Håll den markerade timmen i bild utan att röra sidans egen rullning
   const wrap = $('hoursWrap');
-  const left = cell.offsetLeft - wrap.clientWidth / 2 + cell.offsetWidth / 2;
-  if (Math.abs(wrap.scrollLeft - left) > wrap.clientWidth / 3) {
-    wrap.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
-  }
+  const left = Math.max(cell.offsetLeft - wrap.clientWidth / 2 + cell.offsetWidth / 2, 0);
+  if (Math.abs(wrap.scrollLeft - left) > wrap.clientWidth / 3) wrap.scrollLeft = left;
 }
 
 /* ---------- Avläsning ---------- */
 
-function setCursor(idx) {
+function setCursor(idx, { scroll = true } = {}) {
   if (!chartCache) return;
   const { rows, x, y } = chartCache;
   const i = Math.min(Math.max(Math.round(idx), 0), rows.length - 1);
@@ -580,7 +578,7 @@ function setCursor(idx) {
     </div>
     <div class="ro-srcs">${srcs}</div>`;
 
-  highlightHour(i);
+  highlightHour(i, scroll);
 
   const back = $('readout').querySelector('.ro-now');
   if (back) back.addEventListener('click', () => setCursor(0));
@@ -991,7 +989,10 @@ function initPlacePanel() {
 function initHourStrip() {
   $('hours').addEventListener('click', (e) => {
     const cell = e.target.closest('.hcell');
-    if (cell) setCursor(Number(cell.dataset.i));
+    if (!cell) return;
+    // Ingen auto-rullning här: cellen syns ju redan, och att flytta den
+    // under fingret gör nästa tryck opålitligt.
+    setCursor(Number(cell.dataset.i), { scroll: false });
   });
 }
 

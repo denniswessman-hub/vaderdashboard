@@ -233,6 +233,23 @@ for (const [name, w, h, dpr] of devices) {
     console.log('efter tryck pa 70%:', await mp.evaluate(() => document.querySelector('.ro-time').textContent));
     await mp.evaluate(() => window.scrollTo(0, 0));
     // Fäll ut ett dygn så att kurvan kommer med i bilden
+    // Efter fingertryck ska exakt en timcell vara markerad, och varken raden
+    // eller diagrammet lämna kvar en fokusring
+    await mp.locator('#hours .hcell').nth(3).tap();
+    await mp.waitForTimeout(300);
+    await mp.locator('#hours .hcell').nth(5).tap();
+    await mp.waitForTimeout(300);
+    console.log('markering:', await mp.evaluate(() => {
+      const cells = [...document.querySelectorAll('#hours .hcell')];
+      const chart = document.getElementById('chart48');
+      return JSON.stringify({
+        markerade: cells.filter((c) => c.classList.contains('on')).length,
+        index: cells.findIndex((c) => c.classList.contains('on')),
+        cellRingar: cells.filter((c) => getComputedStyle(c).outlineStyle !== 'none').length,
+        diagramRing: getComputedStyle(chart).outlineStyle,
+      });
+    }));
+
     // Helskärmstabellen ska fylla skärmen och dölja källkolumner på smal skärm
     await mp.click('#openTable');
     await mp.waitForTimeout(400);
