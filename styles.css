@@ -79,19 +79,21 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
   padding: 0 max(16px, env(safe-area-inset-left)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
 }
 
-/* ---------- Topprad ---------- */
+/* ---------- Topprad ---------- *
+ * Telefon: en enda rad – platsknapp till vänster, verktyg till höger. Sök,
+ * position och favoriter bor i en panel som fälls ut från platsknappen, så
+ * att listan inte äter tre rader av förstaskärmen.
+ * Från 720 px breddas den till varumärke, sökfält och verktyg på en rad. */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "brand tools" "search search";
-  gap: 10px 12px;
+  display: flex;
   align-items: center;
-  padding: calc(12px + env(safe-area-inset-top)) 0 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 0 10px;
+  margin-bottom: 12px;
   background: var(--surface-0);
 }
 .topbar::after {
@@ -105,29 +107,51 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
 }
 .topbar.scrolled::after { opacity: 1; }
 
-.brand {
-  grid-area: brand;
-  font-weight: 620;
-  letter-spacing: -.01em;
-  font-size: 17px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.brand { display: none; font-weight: 620; letter-spacing: -.01em; font-size: 17px; }
 .brand span { color: var(--text-muted); font-weight: 400; }
-/* Undertiteln får inte kapas med tre punkter på smala skärmar */
-@media (max-width: 620px) { .brand span { display: none; } }
 
-.tools { grid-area: tools; display: flex; gap: 8px; }
-.search { grid-area: search; position: relative; }
+/* ---------- Platsknapp ---------- */
 
-@media (min-width: 860px) {
-  .topbar {
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 340px) auto;
-    grid-template-areas: "brand search tools";
-  }
+.place-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  flex: 1 1 auto; min-width: 0; min-height: var(--tap);
+  padding: 0 8px; margin-left: -8px;
+  border: 0; border-radius: 12px; background: none;
+  color: var(--text-primary); font: inherit; font-size: 16.5px;
+  font-weight: 620; letter-spacing: -.01em; cursor: pointer; text-align: left;
 }
+@media (hover: hover) { .place-btn:hover { background: var(--surface-2); } }
+.place-btn:active { background: var(--surface-2); }
+.place-btn .pin { width: 17px; height: 17px; flex: none; color: var(--text-muted); }
+.place-btn .chev { width: 17px; height: 17px; flex: none; color: var(--text-muted); transition: transform .15s; }
+.topbar.panel-open .place-btn .chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .place-btn .chev { transition: none; } }
 
+.pb-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Temperaturen dyker upp först när hjältekortet rullat förbi */
+.pb-temp { display: none; font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.topbar.scrolled .pb-temp { display: inline; }
+
+.tools { display: flex; gap: 8px; margin-left: auto; flex: none; }
+
+/* ---------- Panelen ---------- */
+
+.panel {
+  position: absolute;
+  top: calc(100% + 4px); left: 0; right: 0;
+  display: none; gap: 10px;
+  padding: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.topbar.panel-open .panel { display: grid; }
+
+.search { position: relative; }
 .search input {
   width: 100%;
   min-height: var(--tap);
@@ -141,10 +165,9 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
 .search input:focus-visible { outline: 2px solid var(--series-smhi); outline-offset: 1px; }
 
 .results {
-  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0;
+  position: static; margin-top: 8px;
   background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: 12px; box-shadow: var(--shadow);
-  overflow: hidden auto; max-height: 60vh; display: none;
+  border-radius: 12px; overflow: hidden auto; max-height: 46vh; display: none;
 }
 .results.open { display: block; }
 .results button {
@@ -153,8 +176,12 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
   color: var(--text-primary); font: inherit; font-size: 15px; cursor: pointer;
 }
 .results button:last-child { border-bottom: 0; }
-.results button:hover, .results button:focus { background: var(--surface-2); }
+@media (hover: hover) { .results button:hover, .results button:focus { background: var(--surface-2); } }
 .results small { color: var(--text-muted); }
+
+.panel .btn.geo { width: 100%; justify-content: flex-start; }
+
+/* ---------- Knappar ---------- */
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -164,29 +191,79 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
   font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap;
 }
 .btn svg { width: 19px; height: 19px; flex: none; }
-.btn:hover { background: var(--surface-2); }
+@media (hover: hover) { .btn:hover { background: var(--surface-2); } }
 .btn:active { transform: scale(.97); }
 .btn.icon { width: var(--tap); padding: 0; }
+.btn.wide { width: 100%; margin-top: 12px; font-size: 14.5px; }
 .btn[aria-busy="true"] svg { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .btn[aria-busy="true"] svg { animation: none; opacity: .5; }
   .btn:active { transform: none; }
 }
-@media (max-width: 400px) {
-  #geo .lbl { display: none; }
-  #geo { width: var(--tap); padding: 0; }
+
+/* ---------- Favoriter ---------- */
+
+.favs { display: flex; gap: 8px; margin-bottom: 14px; }
+.favs:empty { display: none; }
+@media (max-width: 719px) {
+  /* Kant till kant, och en rad även med många sparade orter */
+  .favs {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    margin: 0 -16px 14px; padding: 0 16px 2px;
+    overscroll-behavior-x: contain;
+  }
+  .favs::-webkit-scrollbar { display: none; }
+  .chip { flex: none; }
+}
+.chip {
+  display: inline-flex; align-items: center;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-1); overflow: hidden;
+}
+.chip:has(.chip-go[aria-current="true"]) { border-color: var(--text-primary); }
+.chip-go {
+  min-height: 38px; padding: 0 8px 0 14px; border: 0; background: none;
+  color: var(--text-secondary); font: inherit; font-size: 14px; cursor: pointer;
+}
+.chip-go[aria-current="true"] { color: var(--text-primary); font-weight: 560; }
+.chip-del {
+  min-height: 38px; width: 30px; padding: 0; border: 0; background: none;
+  color: var(--text-muted); font-size: 17px; line-height: 1; cursor: pointer;
+}
+@media (hover: hover) { .chip-del:hover { color: var(--critical); } }
+.chip.add .chip-go { padding-right: 14px; }
+
+/* ---------- Bred skärm ---------- */
+
+@media (min-width: 720px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 340px) auto auto;
+    grid-template-areas: "brand search geo tools";
+    gap: 12px;
+    padding-top: 16px;
+  }
+  .place-btn { display: none; }
+  .brand { display: block; grid-area: brand; align-self: center; }
+  /* Panelen upplöses och lägger sina delar direkt i rutnätet */
+  .panel {
+    display: contents;
+    position: static; max-height: none; overflow: visible;
+    background: none; border: 0; box-shadow: none; padding: 0;
+  }
+  .search { grid-area: search; align-self: center; }
+  .panel .btn.geo { grid-area: geo; width: auto; justify-content: center; }
+  .tools { grid-area: tools; margin-left: 0; }
+  .results {
+    position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0;
+    margin-top: 0; box-shadow: var(--shadow);
+  }
 }
 
-.favs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-.chip {
-  display: inline-flex; align-items: center; gap: 8px;
-  min-height: 38px; padding: 6px 12px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--surface-1);
-  font-size: 14px; cursor: pointer; color: var(--text-secondary);
+@media (max-width: 460px) {
+  .panel .btn.geo .lbl { font-size: 14px; }
 }
-.chip[aria-current="true"] { border-color: var(--text-primary); color: var(--text-primary); font-weight: 550; }
-.chip .x { color: var(--text-muted); font-size: 18px; line-height: 1; padding: 0 2px; }
 
 /* ---------- Kort ---------- */
 
@@ -208,6 +285,11 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
 .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; }
 @media (max-width: 780px) { .hero { grid-template-columns: 1fr; gap: 20px; } }
 
+/* Platsen står redan i topplisten på telefon – upprepa den inte i kortet */
+@media (max-width: 719px) {
+  .hero .place { display: none; }
+  .hero .now { margin-top: 2px; }
+}
 .place { font-size: 22px; font-weight: 640; letter-spacing: -.02em; }
 .place small { display: block; font-size: 13px; font-weight: 400; color: var(--text-muted); letter-spacing: 0; }
 
@@ -461,56 +543,101 @@ table.grid th { color: var(--text-muted); font-weight: 500; }
 table.grid td { font-variant-numeric: tabular-nums; }
 table.grid tr:last-child td { border-bottom: 0; }
 
-details.tableview > summary {
-  cursor: pointer; color: var(--text-secondary); font-size: 14px;
-  min-height: var(--tap); display: flex; align-items: center; gap: 8px;
-  margin-top: 6px; list-style: none;
-}
-details.tableview > summary::-webkit-details-marker { display: none; }
-details.tableview > summary::before {
-  content: ""; width: 8px; height: 8px; flex: none;
-  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg); transition: transform .15s;
-}
-details.tableview[open] > summary::before { transform: rotate(45deg); }
+/* ---------- Timtabellen i helskärm ---------- *
+ * Ett kort ger tabellen för lite plats på en telefon, så den öppnas i en egen
+ * vy som får hela skärmen. Samma sida, samma data – inget nytt flikbyte. */
 
-/* Timtabellen: rubrikraden och tidskolumnen ligger kvar när man rullar */
-details.tableview .scroll {
-  max-height: 60vh; overflow: auto; margin-top: 8px;
-  -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--border); border-radius: 12px;
+.sheet {
+  width: 100%; max-width: none;
+  height: 100vh; height: 100dvh; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: var(--surface-0); color: var(--text-primary);
+  overflow: hidden;
 }
-#hourTable { min-width: 520px; font-size: 13px; }
+.sheet::backdrop { background: rgba(0, 0, 0, .55); }
+.sheet[open] { display: flex; flex-direction: column; }
+
+.sheet-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-left)) 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  flex: none;
+}
+.sheet-head > div { flex: 1; min-width: 0; }
+.sheet-head h2 { margin: 0; font-size: 16px; font-weight: 620; letter-spacing: -.01em; }
+.sheet-head .sub { margin: 1px 0 0; color: var(--text-muted); font-size: 12.5px; }
+
+.seg-toggle {
+  min-height: 38px; padding: 0 13px; flex: none;
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--surface-1); color: var(--text-secondary);
+  font: inherit; font-size: 13px; font-weight: 550; cursor: pointer;
+}
+.seg-toggle[aria-pressed="true"] {
+  background: var(--text-primary); border-color: var(--text-primary); color: var(--surface-1);
+}
+
+.sheet-body {
+  flex: 1; min-height: 0; overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+#hourTable { min-width: 560px; font-size: 13px; }
+.sheet.hide-src #hourTable { min-width: 0; }
+.sheet.hide-src .col-src { display: none; }
+
 #hourTable th {
   position: sticky; top: 0; z-index: 2;
   background: var(--surface-2); color: var(--text-secondary);
-  font-weight: 550; white-space: nowrap; padding: 9px 10px;
+  font-weight: 550; white-space: nowrap; padding: 10px;
   box-shadow: inset 0 -1px 0 var(--border);
   border-bottom: 0;
 }
-#hourTable td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
-#hourTable tbody tr:nth-child(odd of :not(.daysep)) td { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+#hourTable td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
 #hourTable .th-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }
 
 #hourTable .col-time, #hourTable th.col-time {
   position: sticky; left: 0; z-index: 1;
-  background: var(--surface-1); font-variant-numeric: tabular-nums;
+  background: var(--surface-0); font-variant-numeric: tabular-nums;
   box-shadow: 1px 0 0 var(--border);
 }
 #hourTable th.col-time { z-index: 3; background: var(--surface-2); }
-#hourTable .col-main { font-weight: 620; font-size: 14px; }
+#hourTable .col-main { font-weight: 620; font-size: 14.5px; }
 
 #hourTable tr.daysep td {
   position: sticky; left: 0;
   background: var(--surface-2); color: var(--text-secondary);
   font-weight: 600; font-size: 12px; letter-spacing: .02em;
-  text-align: left; padding: 6px 10px;
+  text-align: left; padding: 7px 10px;
   box-shadow: none;
 }
-
 #hourTable tr.daysep .wd { text-transform: capitalize; }
+
+#hourTable th .sm { display: none; }
+@media (max-width: 560px) {
+  #hourTable th .lg { display: none; }
+  #hourTable th .sm { display: inline; }
+}
 #hourTable .col-agree { white-space: nowrap; color: var(--text-secondary); }
 #hourTable .mini { margin-right: 7px; }
+
+/* Smal skärm: knappa in kolumnerna så att tabellen ryms utan sidled-rullning */
+@media (max-width: 560px) {
+  #hourTable { font-size: 12.5px; }
+  #hourTable th, #hourTable td { padding: 8px 6px; }
+  #hourTable .mini { display: none; }
+  #hourTable .col-main { font-size: 13.5px; }
+}
+
+@media (min-width: 720px) {
+  .sheet {
+    width: min(1080px, 94vw); height: min(88vh, 920px);
+    margin: auto; border-radius: 18px; border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+}
 
 .note { font-size: 12.5px; color: var(--text-muted); }
 .err { color: var(--critical); font-size: 12.5px; }

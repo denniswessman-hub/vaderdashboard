@@ -311,6 +311,7 @@ function renderNow() {
   const c = row.c;
   $('nowGlyph').innerHTML = glyph(c.symbol, isDay(row.date));
   $('nowTemp').textContent = fmtTemp(c.temp);
+  $('pbTemp').textContent = fmtTemp(c.temp);
   $('nowDesc').innerHTML = `${SYMBOL_TEXT[c.symbol] || 'Prognos'}<small>${c.n} av ${state.data.sources.length} källor · spridning ${fmtNum(c.spread)}\u00a0°C</small>`;
 
   const m = [
@@ -588,8 +589,8 @@ function renderHourTable(rows) {
   const head = `<thead><tr>
       <th class="col-time">Tid</th>
       <th class="col-main">Troligaste</th>
-      ${srcs.map((s) => `<th><span class="th-dot" style="background:${sourceColor(s.id)}"></span>${sourceLabel(s)}</th>`).join('')}
-      <th>mm/h</th><th>Regnrisk</th><th>Vind</th><th class="col-agree">Enighet</th>
+      ${srcs.map((s) => `<th class="col-src"><span class="th-dot" style="background:${sourceColor(s.id)}"></span>${sourceLabel(s)}</th>`).join('')}
+      <th>mm/h</th><th><span class="lg">Regnrisk</span><span class="sm">Risk</span></th><th><span class="lg">Vind m/s</span><span class="sm">Vind</span></th><th class="col-agree">Enighet</th>
     </tr></thead>`;
 
   let day = null;
@@ -602,7 +603,7 @@ function renderHourTable(rows) {
     return `${sep}<tr>
       <td class="col-time">${timeFmt.format(row.date)}</td>
       <td class="col-main">${fmtTemp(row.c.temp)}</td>
-      ${srcs.map((s) => `<td>${row.per[s.id] ? fmtTemp(row.per[s.id].temp) : '–'}</td>`).join('')}
+      ${srcs.map((s) => `<td class="col-src">${row.per[s.id] ? fmtTemp(row.per[s.id].temp) : '–'}</td>`).join('')}
       <td>${fmtNum(row.c.rate, 1)}</td>
       <td>${row.c.pop === null ? '–' : Math.round(row.c.pop) + ' %'}</td>
       <td>${fmtNum(row.c.wind, 1)}</td>
@@ -751,18 +752,24 @@ function renderDays() {
 
 function renderFavs() {
   const cur = state.loc;
+  const same = (f) => cur && f.lat === cur.lat && f.lon === cur.lon;
+  const esc = (t) => String(t).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+
   $('favs').innerHTML = state.favs.map((f, i) => `
-    <span class="chip" role="button" tabindex="0" data-i="${i}" aria-current="${cur && f.lat === cur.lat && f.lon === cur.lon}">
-      ${f.name}<span class="x" data-del="${i}" title="Ta bort">×</span>
+    <span class="chip">
+      <button type="button" class="chip-go" data-i="${i}" aria-current="${same(f)}">${esc(f.name)}</button>
+      <button type="button" class="chip-del" data-del="${i}" aria-label="Ta bort ${esc(f.name)}">×</button>
     </span>`).join('') +
-    (cur && !state.favs.some((f) => f.lat === cur.lat && f.lon === cur.lon)
-      ? `<span class="chip" id="addFav" role="button" tabindex="0">+ Spara ${cur.name}</span>` : '');
+    (cur && !state.favs.some(same)
+      ? `<span class="chip add"><button type="button" class="chip-go" id="addFav">+ Spara ${esc(cur.name)}</button></span>`
+      : '');
 }
 
 async function setLocation(loc, { remember = true } = {}) {
   state.loc = loc;
   if (remember) save(STORE.loc, loc);
   $('place').innerHTML = `${loc.name}<small id="placeSub">${[loc.kommun, loc.lan].filter(Boolean).join(' · ') || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`}</small>`;
+  $('pbName').textContent = loc.name;
   renderFavs();
   await refresh();
 }
@@ -829,6 +836,7 @@ function initSearch() {
           const r = results[Number(b.dataset.i)];
           input.value = '';
           close();
+          closePanel();
           setLocation(r);
         }));
       } catch { close(); }
@@ -887,15 +895,8 @@ function initTheme() {
 }
 
 function initFavs() {
-  $('favs').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const chip = e.target.closest('.chip');
-    if (!chip) return;
-    e.preventDefault();
-    chip.click();
-  });
   $('favs').addEventListener('click', (e) => {
-    const del = e.target.closest('[data-del]');
+    const del = e.target.closest('.chip-del');
     if (del) {
       state.favs.splice(Number(del.dataset.del), 1);
       save(STORE.favs, state.favs);
@@ -908,8 +909,73 @@ function initFavs() {
       renderFavs();
       return;
     }
-    const chip = e.target.closest('.chip[data-i]');
-    if (chip) setLocation(state.favs[Number(chip.dataset.i)]);
+    const go = e.target.closest('.chip-go[data-i]');
+    if (go) {
+      closePanel();
+      setLocation(state.favs[Number(go.dataset.i)]);
+    }
+  });
+}
+
+/* ---------- Platspanelen ---------- */
+
+// På telefon fälls sök, position och favoriter ut från platsknappen. På bred
+// skärm löses panelen upp i topplisten och den här logiken vilar.
+function setPanel(open) {
+  const bar = document.querySelector('.topbar');
+  bar.classList.toggle('panel-open', open);
+  $('placeBtn').setAttribute('aria-expanded', String(open));
+}
+const closePanel = () => setPanel(false);
+
+function initPlacePanel() {
+  const bar = document.querySelector('.topbar');
+  $('placeBtn').addEventListener('click', () => setPanel(!bar.classList.contains('panel-open')));
+
+  document.addEventListener('click', (e) => {
+    if (bar.classList.contains('panel-open') && !bar.contains(e.target)) closePanel();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !bar.classList.contains('panel-open')) return;
+    closePanel();
+    $('placeBtn').focus();
+  });
+}
+
+/* ---------- Timtabellen i helskärm ---------- */
+
+function initTableSheet() {
+  const dlg = $('tableSheet');
+  const toggle = $('toggleSources');
+
+  // Källkolumnerna är på från början på bredare skärmar, av på smala där de
+  // annars tvingar fram vågrät rullning. Valet sparas.
+  const stored = load('vd.tablesrc', null);
+  let srcOn = stored === null ? !window.matchMedia('(max-width: 560px)').matches : stored;
+
+  const apply = () => {
+    dlg.classList.toggle('hide-src', !srcOn);
+    toggle.setAttribute('aria-pressed', String(srcOn));
+  };
+
+  $('openTable').addEventListener('click', () => {
+    apply();
+    $('sheetSub').textContent =
+      `${state.range} timmar${state.loc ? ` · ${state.loc.name}` : ''}`;
+    dlg.showModal();
+    dlg.querySelector('.sheet-body').scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+  });
+
+  $('sheetClose').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => { document.body.style.overflow = ''; });
+  // Klick vid sidan om vyn på bred skärm stänger den
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  toggle.addEventListener('click', () => {
+    srcOn = !srcOn;
+    save('vd.tablesrc', srcOn);
+    apply();
   });
 }
 
@@ -918,7 +984,9 @@ async function boot() {
   initTheme();
   initSearch();
   initFavs();
-  $('geo').addEventListener('click', useGeolocation);
+  initPlacePanel();
+  initTableSheet();
+  $('geo').addEventListener('click', () => { closePanel(); useGeolocation(); });
   $('refresh').addEventListener('click', () => { if (state.loc) refresh({ force: true }); });
 
   document.querySelector('.seg').addEventListener('click', (e) => {

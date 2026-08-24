@@ -110,12 +110,12 @@ await page.click('#results button');
 await page.waitForTimeout(900);
 console.log('efter sökning:', await page.evaluate(() => document.getElementById('place').textContent));
 
-await page.click('details.tableview > summary');
+await page.click('#openTable');
 await page.waitForTimeout(400);
 console.log('tabell:', JSON.stringify(await page.evaluate(() => {
   const th = document.querySelector('#hourTable th');
   const td = document.querySelector('#hourTable td.col-time');
-  const box = document.querySelector('details.tableview .scroll');
+  const box = document.querySelector('.sheet-body');
   box.scrollTop = 240; box.scrollLeft = 120;
   return {
     thPosition: getComputedStyle(th).position,
@@ -124,8 +124,13 @@ console.log('tabell:', JSON.stringify(await page.evaluate(() => {
     dagsrader: document.querySelectorAll('#hourTable tr.daysep').length,
     // rubriken ska ligga kvar högst upp i rutan trots att innehållet rullats
     rubrikKvar: Math.round(th.getBoundingClientRect().top - box.getBoundingClientRect().top),
+    oppen: document.getElementById('tableSheet').open,
+    kallkolumner: document.querySelectorAll('#hourTable th.col-src').length,
   };
 })));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+console.log('tabell stangd med Escape:', await page.evaluate(() => !document.getElementById('tableSheet').open));
 await page.waitForTimeout(300);
 await page.screenshot({ path: 'shot-light.png', fullPage: true });
 await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
@@ -171,6 +176,22 @@ for (const [name, w, h, dpr] of devices) {
   mp.on('pageerror', (e) => problems.push(`${name} pageerror: ${e.message}`));
   await mp.goto(base, { waitUntil: 'networkidle' });
   await mp.waitForTimeout(900);
+  // Telefon: topplisten ska vara en rad, och panelen fällas ut från platsknappen
+  const bar = await mp.evaluate(() => {
+    const t = document.querySelector('.topbar');
+    return { hojd: Math.round(t.getBoundingClientRect().height), panelSyns: getComputedStyle(document.getElementById('placePanel')).display };
+  });
+  await mp.click('#placeBtn');
+  await mp.waitForTimeout(300);
+  const panel = await mp.evaluate(() => ({
+    display: getComputedStyle(document.getElementById('placePanel')).display,
+    favoriter: document.querySelectorAll('#favs .chip').length,
+    sokfalt: !!document.getElementById('q').offsetParent,
+  }));
+  await mp.click('#placeBtn');
+  await mp.waitForTimeout(200);
+  console.log(`${name} topplist:`, JSON.stringify({ ...bar, ...panel }));
+
   const info = await mp.evaluate(() => {
     const small = [...document.querySelectorAll('button, summary, .chip')]
       .filter((e) => e.offsetParent !== null && e.getBoundingClientRect().height < 38)
@@ -192,9 +213,22 @@ for (const [name, w, h, dpr] of devices) {
     await mp.waitForTimeout(300);
     console.log('efter tryck pa 70%:', await mp.evaluate(() => document.querySelector('.ro-time').textContent));
     await mp.evaluate(() => window.scrollTo(0, 0));
-    await mp.click('details.tableview > summary');
-    await mp.waitForTimeout(300);
     // Fäll ut ett dygn så att kurvan kommer med i bilden
+    // Helskärmstabellen ska fylla skärmen och dölja källkolumner på smal skärm
+    await mp.click('#openTable');
+    await mp.waitForTimeout(400);
+    console.log('helskarmstabell:', await mp.evaluate(() => {
+      const d = document.getElementById('tableSheet');
+      const b = document.querySelector('.sheet-body');
+      return JSON.stringify({
+        oppen: d.open,
+        doljerKallor: d.classList.contains('hide-src'),
+        vagratSpill: b.scrollWidth - b.clientWidth,
+        hojd: Math.round(d.getBoundingClientRect().height),
+      });
+    }));
+    await mp.click('#sheetClose');
+    await mp.waitForTimeout(300);
     await mp.click('.day:nth-child(2) > summary');
     await mp.waitForTimeout(400);
     console.log('dygnskurva:', await mp.evaluate(() => {

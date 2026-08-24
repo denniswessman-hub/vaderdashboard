@@ -21,13 +21,18 @@
 <div class="wrap">
 
   <header class="topbar">
+    <!-- Platsknappen ersätter varumärket på telefon: den säger vilken ort du
+         tittar på och öppnar sök, position och favoriter i en panel. -->
+    <button type="button" class="place-btn" id="placeBtn" aria-expanded="false" aria-controls="placePanel">
+      <svg viewBox="0 0 24 24" class="pin" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.6" fill="currentColor"/></svg>
+      <span class="pb-text"><span class="pb-name" id="pbName">Hämtar…</span></span>
+      <span class="pb-temp" id="pbTemp"></span>
+      <svg viewBox="0 0 24 24" class="chev" aria-hidden="true"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+
     <div class="brand">Väderdashboard <span>· troligaste prognos</span></div>
 
     <div class="tools">
-      <button class="btn" id="geo" title="Använd min position">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
-        <span class="lbl">Min position</span>
-      </button>
       <button class="btn icon" id="refresh" title="Uppdatera prognosen" aria-label="Uppdatera prognosen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
@@ -36,9 +41,15 @@
       </button>
     </div>
 
-    <div class="search">
-      <input id="q" type="search" placeholder="Sök kommun eller ort…" autocomplete="off" aria-label="Sök plats" enterkeyhint="search">
-      <div class="results" id="results" role="listbox"></div>
+    <div class="panel" id="placePanel">
+      <div class="search">
+        <input id="q" type="search" placeholder="Sök kommun eller ort…" autocomplete="off" aria-label="Sök plats" enterkeyhint="search">
+        <div class="results" id="results" role="listbox"></div>
+      </div>
+      <button class="btn geo" id="geo" title="Använd min position">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+        <span class="lbl">Min position</span>
+      </button>
     </div>
   </header>
 
@@ -87,10 +98,10 @@
 
     <div class="legend" id="legend"></div>
 
-    <details class="tableview">
-      <summary>Visa som tabell</summary>
-      <div class="scroll"><table class="grid" id="hourTable"></table></div>
-    </details>
+    <button type="button" class="btn wide" id="openTable">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18M9 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Alla timmar i tabell
+    </button>
   </section>
 
   <section class="card">
@@ -107,6 +118,20 @@
       Prognoser är osäkra – sammanvägningen minskar men tar inte bort osäkerheten.</p>
   </footer>
 </div>
+
+<dialog class="sheet" id="tableSheet" aria-labelledby="sheetTitle">
+  <div class="sheet-head">
+    <div>
+      <h2 id="sheetTitle">Alla timmar</h2>
+      <p class="sub" id="sheetSub">&nbsp;</p>
+    </div>
+    <button type="button" class="seg-toggle" id="toggleSources" aria-pressed="true">Källor</button>
+    <button type="button" class="btn icon" id="sheetClose" aria-label="Stäng tabellen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="sheet-body"><table class="grid" id="hourTable"></table></div>
+</dialog>
 
 <script src="sources.js"></script>
 <script src="app.js"></script>

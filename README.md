@@ -37,6 +37,12 @@ vanligt. Uppdateringsknappen i topplisten hämtar färska siffror förbi cachen.
 tillbaka till en flik som legat i bakgrunden mer än ett kvart hämtas nya
 prognoser automatiskt.
 
+Topplisten är en enda rad: platsknappen till vänster säger vilken ort du tittar
+på och fäller ut sök och positionering, favoriterna ligger som en rad chips
+under. Timtabellen öppnas i en helskärmsvy i stället för att trängas i ett kort –
+samma sida, samma data, men hela skärmen. På smal skärm döljs källkolumnerna så
+att tabellen ryms utan sidled-rullning; knappen **Källor** fäller in dem igen.
+
 Lägg till den på hemskärmen – **Dela → Lägg till på hemskärmen** i Safari,
 **⋮ → Lägg till på startskärmen** i Chrome – så startar den utan adressfält och
 med egen ikon.
