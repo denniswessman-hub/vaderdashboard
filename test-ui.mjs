@@ -77,9 +77,17 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 await ctx.route('**opendata-download-metfcst.smhi.se/**', (r) => r.fulfill(json(smhiBody())));
 await ctx.route('**api.met.no/**', (r) => r.fulfill(json(yrBody())));
 await ctx.route('**api.open-meteo.com/**', (r) => r.fulfill(json(ecmwfBody())));
-await ctx.route('**geocoding-api.open-meteo.com/**', (r) => r.fulfill(json({
-  results: [{ name: 'Sundsvall', admin1: 'Västernorrlands län', admin2: 'Sundsvalls kommun', latitude: 62.39, longitude: 17.31 }],
-})));
+const geoSvar = {
+  results: [
+    { name: 'Sundsvall', feature_code: 'PPLA', admin1: 'Västernorrlands län', admin2: 'Sundsvalls kommun', latitude: 62.39, longitude: 17.31, population: 58807 },
+    // Samma punkt, stavad utan svenska tecken – ska sorteras bort
+    { name: 'Sundsvall', feature_code: 'PPLA', admin1: 'Västernorrlands län', admin2: 'Sundsvalls kommun', latitude: 62.3905, longitude: 17.3105, population: 58807 },
+    // Flygplats tre mil bort – helt annan plats, ska vara kvar och märkas
+    { name: 'Sundsvall', feature_code: 'AIRP', admin1: 'Västernorrlands län', admin2: 'Timrå kommun', latitude: 62.53, longitude: 17.44 },
+    { name: 'Sundsvalls kommun', feature_code: 'ADM2', admin1: 'Västernorrlands län', latitude: 62.5, longitude: 16.9 },
+  ],
+};
+await ctx.route('**geocoding-api.open-meteo.com/**', (r) => r.fulfill(json(geoSvar)));
 
 const page = await ctx.newPage();
 const problems = [];
@@ -110,6 +118,17 @@ await page.click('#results button');
 await page.waitForTimeout(900);
 console.log('efter sökning:', await page.evaluate(() => document.getElementById('place').textContent));
 
+// Träfflistan ska skilja tätort, flygplats och kommun åt, och tappa dubbletten
+await page.fill('#q', 'Sundsvall');
+await page.waitForTimeout(700);
+console.log('traffar:', JSON.stringify(await page.evaluate(() =>
+  [...document.querySelectorAll('#results button')].map((b) => ({
+    namn: b.querySelector('.r-name')?.textContent,
+    typ: b.querySelector('.r-typ')?.textContent || null,
+    rad2: b.querySelector('small')?.textContent,
+  })))));
+await page.press('#q', 'Escape');
+
 await page.click('#openTable');
 await page.waitForTimeout(400);
 console.log('tabell:', JSON.stringify(await page.evaluate(() => {
@@ -136,6 +155,21 @@ await page.screenshot({ path: 'shot-light.png', fullPage: true });
 await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
 await page.waitForTimeout(250);
 await page.screenshot({ path: 'shot-dark.png', fullPage: true });
+
+// Dygnsetiketterna ska följa datumet, inte platsen i listan
+console.log('dygnsetiketter:', JSON.stringify(await page.evaluate(() => {
+  const f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', day: 'numeric', month: 'short' });
+  const idag = f.format(new Date());
+  const imorgon = f.format(new Date(Date.now() + 864e5));
+  const rader = [...document.querySelectorAll('#days .day')].map((r) => ({
+    namn: r.querySelector('.dname').childNodes[0].textContent.trim(),
+    datum: r.querySelector('.dname small').textContent,
+  }));
+  return {
+    forsta: rader.slice(0, 3),
+    felaktiga: rader.filter((r) => (r.namn === 'Idag' && r.datum !== idag) || (r.namn === 'Imorgon' && r.datum !== imorgon)),
+  };
+})));
 
 // Timraden ska finnas, ha vindpilar och följa markören i diagrammet
 console.log('timrad:', JSON.stringify(await page.evaluate(() => {

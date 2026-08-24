@@ -256,17 +256,51 @@ const Sources = (() => {
     return { ...source, hours };
   }
 
+  // Geokodningen svarar med GeoNames-koder som skiljer en tätort från ett
+  // flygfält eller en sjö. Utan dem ser två helt olika platser likadana ut i
+  // träfflistan – "Sollefteå" tätort och "Solleftea" flygfält ligger nästan
+  // tre mil isär men såg identiska ut.
+  const PLACE_TYPE = {
+    PPLC: 'Huvudstad',
+    PPLA: 'Tätort', PPLA2: 'Tätort', PPLA3: 'Tätort', PPLA4: 'Tätort',
+    PPL: 'Ort', PPLF: 'By', PPLL: 'Småort', PPLX: 'Stadsdel', PPLS: 'Ort',
+    ADM1: 'Län', ADM2: 'Kommun', ADM3: 'Kommundel', ADM4: 'Område', ADMD: 'Område',
+    AIRP: 'Flygplats', AIRF: 'Flygfält', AIRB: 'Flygbas',
+    ISL: 'Ö', ISLS: 'Öar', MT: 'Berg', PK: 'Topp', HLL: 'Kulle', VAL: 'Dal',
+    LK: 'Sjö', LKS: 'Sjöar', STM: 'Vattendrag', BAY: 'Vik', CAPE: 'Udde',
+    RSTN: 'Järnvägsstation', HTL: 'Hotell', SKI: 'Skidanläggning',
+    FRM: 'Gård', FRST: 'Skog', PRK: 'Park', RESN: 'Naturreservat',
+  };
+  const placeType = (code) => PLACE_TYPE[code] ||
+    (code && code.startsWith('PPL') ? 'Ort' : code && code.startsWith('ADM') ? 'Område' : null);
+
+  const bare = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
   async function searchPlaces(q) {
     const url = 'https://geocoding-api.open-meteo.com/v1/search' +
       `?name=${encodeURIComponent(q)}&count=12&language=sv&format=json&countryCode=SE`;
-    const raw = await cached(`vd.geo.${q.toLowerCase()}`, () => getJson(url, 8000));
-    return (raw.results || []).map((r) => ({
+    const raw = await cached(`vd.geo2.${q.toLowerCase()}`, () => getJson(url, 8000));
+
+    const alla = (raw.results || []).map((r) => ({
       name: r.name,
       kommun: r.admin2 || r.admin3 || null,
       lan: r.admin1 || null,
       lat: r.latitude,
       lon: r.longitude,
+      typ: placeType(r.feature_code),
+      folk: r.population || 0,
+      ort: !r.feature_code || r.feature_code.startsWith('PPL'),
     }));
+
+    // Samma namn på i stort sett samma punkt är en dubblett, oftast en
+    // stavning utan svenska tecken. Ligger de isär är det två platser.
+    const unika = alla.filter((r, i) => !alla.slice(0, i).some((f) =>
+      bare(f.name) === bare(r.name) &&
+      Math.abs(f.lat - r.lat) < 0.02 &&
+      Math.abs(f.lon - r.lon) * Math.cos(r.lat * Math.PI / 180) < 0.02));
+
+    // Orter först – man söker sällan efter ett berg. Inbördes ordning behålls.
+    return [...unika.filter((r) => r.ort), ...unika.filter((r) => !r.ort)];
   }
 
   async function reverseGeocode(lat, lon) {

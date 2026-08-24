@@ -177,7 +177,15 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
 }
 .results button:last-child { border-bottom: 0; }
 @media (hover: hover) { .results button:hover, .results button:focus { background: var(--surface-2); } }
-.results small { color: var(--text-muted); }
+.results small { color: var(--text-muted); display: block; margin-top: 1px; }
+.r-top { display: flex; align-items: baseline; gap: 8px; }
+.r-name { font-weight: 550; }
+.r-typ {
+  margin-left: auto; flex: none;
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  color: var(--text-muted); background: var(--surface-2);
+  border-radius: 999px; padding: 2px 8px;
+}
 
 .panel .btn.geo { width: 100%; justify-content: flex-start; }
 

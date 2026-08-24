@@ -219,10 +219,9 @@ function buildGrid(data, hours = 240) {
 
 // Dygnsvis aggregering per källa och sammanvägt.
 function buildDays(grid, data) {
-  const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
   const byDay = new Map();
   for (const row of grid) {
-    const key = fmt.format(row.date);
+    const key = dayKeyFmt.format(row.date);
     if (!byDay.has(key)) byDay.set(key, []);
     byDay.get(key).push(row);
   }
@@ -292,8 +291,10 @@ const timeFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit'
 const dayFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, weekday: 'short' });
 const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, day: 'numeric', month: 'short' });
 const dayLongFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, weekday: 'long' });
+const dayKeyFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const hourTzFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', hour12: false });
 const hourInTz = (date) => hourTzFmt.format(date);
+const esc = (t) => String(t).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 const compass = (d) => ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
 
 function activeSources() {
@@ -734,6 +735,14 @@ function renderDays() {
   const sHi = Math.max(...allTemps) + 0.5;
   const maxRate = Math.max(0.4, ...days.flatMap((d) => d.rows.map((r) => r.c.rate || 0)));
 
+  // Sent på kvällen har dagens dygn för få timmar kvar och faller ur listan.
+  // Då är första raden imorgon – etiketten måste följa datumet, inte platsen.
+  const todayKey = dayKeyFmt.format(new Date());
+  const [y, m, d0] = todayKey.split('-').map(Number);
+  const tomorrowKey = dayKeyFmt.format(new Date(Date.UTC(y, m - 1, d0 + 1, 12)));
+  const dagsnamn = (day) => day.key === todayKey ? 'Idag'
+    : day.key === tomorrowKey ? 'Imorgon' : dayFmt.format(day.date);
+
   const openFirst = window.matchMedia('(min-width: 780px)').matches;
   // Utfällda dygn ska överleva en omritning (auto-uppdatering, rotation)
   const wasOpen = new Set([...document.querySelectorAll('#days .day')]
@@ -759,7 +768,7 @@ function renderDays() {
     const isOpen = wasOpen.size ? wasOpen.has(i) : (i === 0 && openFirst);
     return `<details class="day"${isOpen ? ' open' : ''}>
       <summary>
-        <span class="dname">${i === 0 ? 'Idag' : dayFmt.format(d.date)}<small>${dateFmt.format(d.date)}</small></span>
+        <span class="dname">${dagsnamn(d)}<small>${dateFmt.format(d.date)}</small></span>
         <svg viewBox="0 0 64 64" class="dsym" aria-label="${SYMBOL_TEXT[d.symbol] || ''}">${glyph(d.symbol, true)}</svg>
         <span class="range">
           <b class="cold">${fmtTemp(d.min)}</b>
@@ -795,8 +804,6 @@ function renderDays() {
 function renderFavs() {
   const cur = state.loc;
   const same = (f) => cur && f.lat === cur.lat && f.lon === cur.lon;
-  const esc = (t) => String(t).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-
   $('favs').innerHTML = state.favs.map((f, i) => `
     <span class="chip">
       <button type="button" class="chip-go" data-i="${i}" aria-current="${same(f)}">${esc(f.name)}</button>
@@ -871,8 +878,14 @@ function initSearch() {
       try {
         const results = await Sources.searchPlaces(q);
         if (!results.length) { box.innerHTML = '<button disabled>Ingen träff</button>'; box.classList.add('open'); return; }
-        box.innerHTML = results.map((r, i) =>
-          `<button data-i="${i}">${r.name}<br><small>${[r.kommun, r.lan].filter(Boolean).join(' · ')}</small></button>`).join('');
+        box.innerHTML = results.map((r, i) => {
+          const rad2 = [r.kommun, r.lan, r.folk > 200 ? `${r.folk.toLocaleString('sv-SE')}\u00a0inv.` : null]
+            .filter(Boolean).join(' · ');
+          return `<button data-i="${i}">
+            <span class="r-top"><span class="r-name">${esc(r.name)}</span>${r.typ ? `<span class="r-typ">${esc(r.typ)}</span>` : ''}</span>
+            <small>${esc(rad2)}</small>
+          </button>`;
+        }).join('');
         box.classList.add('open');
         box.querySelectorAll('button[data-i]').forEach((b) => b.addEventListener('click', () => {
           const r = results[Number(b.dataset.i)];

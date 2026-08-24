@@ -60,7 +60,11 @@ med egen ikon.
 | ECMWF | `api.open-meteo.com` – modell `ecmwf_ifs025` | Fri för icke-kommersiellt bruk, CC BY 4.0. |
 
 Platssökning sker mot Open-Meteos geokodning, omvänd geokodning mot
-BigDataCloud. Alla svar cachas 15 minuter per plats i webbläsaren så att
+BigDataCloud. Träfflistan visar vad slags plats varje träff är – tätort,
+kommun, flygplats, sjö – utifrån GeoNames-koden, och hur många som bor där.
+Utan det ser två helt olika platser likadana ut: "Sollefteå" tätort och
+"Solleftea" flygfält ligger nästan tre mil isär. Dubbletter på samma punkt,
+oftast en stavning utan svenska tecken, sorteras bort. Alla svar cachas 15 minuter per plats i webbläsaren så att
 källorna inte belastas i onödan.
 
 ### Om Klart.se
@@ -88,7 +92,10 @@ Alla källor interpoleras till ett gemensamt timrutnät. Per timme gäller:
   nederbörd ja/nej. Låg siffra betyder att prognosen är osäker, inte fel.
 
 Dygnsvärdena i 10-dygnslistan aggregeras per källa först och vägs samman sedan,
-så att en källa som slutar tidigare inte drar med sig hela dygnet.
+så att en källa som slutar tidigare inte drar med sig hela dygnet. Ett dygn med
+färre än sex timmar kvar faller ur listan – sent på kvällen börjar den alltså på
+imorgon. Etiketterna **Idag** och **Imorgon** sätts därför utifrån datumet, inte
+utifrån vilken rad som råkar ligga först.
 
 ## Feedback
 
