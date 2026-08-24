@@ -13,17 +13,18 @@
 const Sources = (() => {
   'use strict';
 
-  const CACHE_TTL = 15 * 60 * 1000;
+  const CACHE_TTL = 15 * 60 * 1000;        // prognoser – nytt underlag ett par gånger per timme
+  const GEO_TTL = 30 * 24 * 3600 * 1000;   // koordinater för en ort ändras inte
   const hourKey = (iso) => new Date(iso).toISOString().slice(0, 13) + ':00:00Z';
 
   /* ---------- cache ---------- */
 
-  function cacheGet(key) {
+  function cacheGet(key, ttl = CACHE_TTL) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) return null;
       const { t, v } = JSON.parse(raw);
-      return Date.now() - t < CACHE_TTL ? v : null;
+      return Date.now() - t < ttl ? v : null;
     } catch { return null; }
   }
   function cacheSet(key, value) {
@@ -35,16 +36,17 @@ const Sources = (() => {
     const now = Date.now();
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (!k || (!k.startsWith('vd.cache.') && !k.startsWith('vd.geo.'))) continue;
+      if (!k || (!k.startsWith('vd.cache.') && !k.startsWith('vd.geo'))) continue;
       try {
         const { t } = JSON.parse(localStorage.getItem(k));
-        if (now - t > 24 * 3600e3) localStorage.removeItem(k);
+        const gransen = k.startsWith('vd.geo') ? GEO_TTL : 24 * 3600e3;
+        if (now - t > gransen) localStorage.removeItem(k);
       } catch { localStorage.removeItem(k); }
     }
   } catch { /* privat läge */ }
 
-  async function cached(key, producer) {
-    const hit = cacheGet(key);
+  async function cached(key, producer, ttl) {
+    const hit = cacheGet(key, ttl);
     if (hit) return hit;
     const value = await producer();
     cacheSet(key, value);
@@ -279,7 +281,7 @@ const Sources = (() => {
   async function searchPlaces(q) {
     const url = 'https://geocoding-api.open-meteo.com/v1/search' +
       `?name=${encodeURIComponent(q)}&count=12&language=sv&format=json&countryCode=SE`;
-    const raw = await cached(`vd.geo2.${q.toLowerCase()}`, () => getJson(url, 8000));
+    const raw = await cached(`vd.geo2.${q.toLowerCase()}`, () => getJson(url, 8000), GEO_TTL);
 
     const alla = (raw.results || []).map((r) => ({
       name: r.name,

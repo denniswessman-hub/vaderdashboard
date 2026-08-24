@@ -184,6 +184,16 @@ console.log('timrad:', JSON.stringify(await page.evaluate(() => {
   };
 })));
 
+// Cachen: prognoser ska bara hämtas en gång per plats och kvart, och en
+// upprepad sökning ska inte gå ut på nätet alls
+console.log('cache:', JSON.stringify(await page.evaluate(() => {
+  const nycklar = Object.keys(localStorage).filter((k) => k.startsWith('vd.'));
+  return {
+    prognoser: nycklar.filter((k) => k.startsWith('vd.cache.')).length,
+    sokningar: nycklar.filter((k) => k.startsWith('vd.geo2.')).length,
+  };
+})));
+
 // Feedbackknappen ska bygga ihop adressen först vid klick
 console.log('feedback:', JSON.stringify(await page.evaluate(() => {
   const html = document.documentElement.outerHTML;

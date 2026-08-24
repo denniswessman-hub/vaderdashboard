@@ -59,6 +59,26 @@ med egen ikon.
 | Yr | `api.met.no/weatherapi/locationforecast/2.0` | Fri, NLOD/CC BY 4.0. |
 | ECMWF | `api.open-meteo.com` – modell `ecmwf_ifs025` | Fri för icke-kommersiellt bruk, CC BY 4.0. |
 
+### Skalning och cache
+
+Sidan har ingen server, så varje besökares webbläsare anropar de tre källorna
+själv. Det betyder att belastningen sprids över användarnas egna IP-adresser i
+stället för att samlas på en – men också att ingen cache delas mellan besökare.
+
+Varje källa och plats cachas 15 minuter i `localStorage`, koordinater från
+platssökningen i 30 dagar eftersom de inte ändras. En första sidladdning kostar
+tre anrop, ett per källa. En flik som står öppen en timme kostar tre till, för
+den automatiska uppdateringen var tionde minut träffar cachen varannan gång.
+Ett återbesök inom kvarten kostar noll.
+
+Gränserna som gäller: Open-Meteo tillåter 10 000 anrop per dygn på det fria
+API:et, och MET Norway 20 anrop per sekund per applikation. MET skriver
+uttryckligen att webbläsare inte bör anropa dem direkt utan en cachande proxy
+när trafiken växer. Vid några tusen besök om dagen är det gott om marginal, men
+växer det bör `_worker.js` från repots historia (commit `cc5d778`) tas tillbaka
+som Cloudflare Worker: då hämtas varje ort en gång per kvart åt alla besökare,
+och anropen får en korrekt User-Agent mot MET.
+
 Platssökning sker mot Open-Meteos geokodning, omvänd geokodning mot
 BigDataCloud. Träfflistan visar vad slags plats varje träff är – tätort,
 kommun, flygplats, sjö – utifrån GeoNames-koden, och hur många som bor där.
