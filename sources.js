@@ -250,9 +250,12 @@ const Sources = (() => {
     const hours = source.hours
       .filter((h) => h && h.time && typeof h.temp === 'number')
       .sort((a, b) => a.time.localeCompare(b.time));
+    // Tidsstämpeln tolkas en gång här i stället för vid varje uppslag –
+    // sammanvägningen slår upp 240 timmar i tre källor med binärsökning.
+    for (const h of hours) h.t = Date.parse(h.time);
     for (let i = 0; i < hours.length; i++) {
       const next = hours[i + 1];
-      const span = next ? (Date.parse(next.time) - Date.parse(hours[i].time)) / 36e5 : 1;
+      const span = next ? (next.t - hours[i].t) / 36e5 : 1;
       hours[i].span = Math.min(Math.max(span, 1), 12);
     }
     return { ...source, hours };

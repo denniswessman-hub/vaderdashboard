@@ -132,3 +132,11 @@ vid klick, så att den inte ligger läsbar i källkoden för skräppostrobotar.
 - Prognoserna glesnar med tiden: SMHI går från en till tre timmar efter ett
   dygn, Yr till sex timmar efter två. Varje punkt bär därför hur många timmar
   den täcker, annars blir dygnssummorna för nederbörd fel.
+- Klockslag i svensk tid hämtas med `hourCycle: 'h23'`, inte `hour12: false` –
+  det senare ger "24" vid midnatt i vissa webbläsare, och då hittas varken
+  dygnsgränsen i diagrammet eller dagnamnet i timraden.
+- Mobilwebbläsare skickar `resize` varje gång adressfältet fälls in vid
+  rullning. Diagrammet ritas därför bara om när kortets bredd faktiskt ändrats.
+- Byter man ort medan en hämtning pågår kastas det gamla svaret när det kommer,
+  så att en orts siffror aldrig visas under en annan orts namn. Samma sak för
+  platssökningen: bara den senaste sökningen får rita träfflistan.

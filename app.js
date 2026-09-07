@@ -75,9 +75,9 @@ function glyph(symbol, day = true) {
     : '<path d="M36 12a17 17 0 1 0 15 26 19 19 0 0 1-15-26Z" fill="#c9c8be"/>';
   const cloud = (o = '') =>
     `<path ${o} d="M20 46a10 10 0 0 1 .6-19.9A14 14 0 0 1 47 30a8 8 0 0 1-1 16Z" fill="var(--text-secondary)" opacity=".85"/>`;
-  const drops = (c) => [0, 1, 2].map((i) =>
+  const drops = (c, at = [0, 1, 2]) => at.map((i) =>
     `<path d="M${24 + i * 9} ${52 + (i % 2) * 3}l-2.4 5.4a2.7 2.7 0 1 0 4.8 0Z" fill="${c}"/>`).join('');
-  const flakes = (c) => [0, 1, 2].map((i) =>
+  const flakes = (c, at = [0, 1, 2]) => at.map((i) =>
     `<g stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M${25 + i * 9} ${53 + (i % 2) * 3}v6M${22 + i * 9} ${55 + (i % 2) * 3}l6 3M${28 + i * 9} ${55 + (i % 2) * 3}l-6 3"/></g>`).join('');
 
   switch (symbol) {
@@ -89,7 +89,8 @@ function glyph(symbol, day = true) {
     case 'drizzle': return cloud() + drops('#5598e7');
     case 'rain': return cloud() + drops('#2a78d6');
     case 'heavyrain': return cloud() + drops('#184f95');
-    case 'sleet': return cloud() + drops('#2a78d6').slice(0, 200) + flakes('#9ec5f4');
+    // Snöblandat: droppar och flingor växelvis, inte ovanpå varandra
+    case 'sleet': return cloud() + drops('#2a78d6', [0, 2]) + flakes('#9ec5f4', [1]);
     case 'snow': return cloud() + flakes('#9ec5f4');
     case 'heavysnow': return cloud() + flakes('#cde2fb');
     case 'thunder': return cloud() + '<path d="M32 50l-8 12h6l-3 9 12-14h-7l4-7Z" fill="#eda100"/>';
@@ -105,18 +106,18 @@ function glyph(symbol, day = true) {
 function sampleAt(source, t) {
   const h = source.hours;
   if (!h.length) return null;
-  const first = Date.parse(h[0].time);
-  const last = Date.parse(h[h.length - 1].time);
+  const first = h[0].t;
+  const last = h[h.length - 1].t;
   if (t < first - 36e5 || t > last) return null;
 
   let lo = 0, hi = h.length - 1;
   while (lo < hi - 1) {
     const mid = (lo + hi) >> 1;
-    if (Date.parse(h[mid].time) <= t) lo = mid; else hi = mid;
+    if (h[mid].t <= t) lo = mid; else hi = mid;
   }
   const a = h[lo];
   const b = h[Math.min(lo + 1, h.length - 1)];
-  const ta = Date.parse(a.time), tb = Date.parse(b.time);
+  const ta = a.t, tb = b.t;
   const f = tb > ta ? Math.min(Math.max((t - ta) / (tb - ta), 0), 1) : 0;
   const mix = (x, y) => (x === null || x === undefined || y === null || y === undefined ? (x ?? y ?? null) : x + (y - x) * f);
 
@@ -271,7 +272,7 @@ function dominantSymbol(symbols, rows) {
   const count = {};
   symbols.forEach((s, i) => {
     if (!s) return;
-    const hour = Number(hourInTz(rows[i].date));
+    const hour = hourInTz(rows[i].date);
     const daytime = hour >= 7 && hour <= 19;
     const wet = SEVERITY.indexOf(s) >= SEVERITY.indexOf('drizzle');
     count[s] = (count[s] || 0) + (daytime ? 1 : 0.4) * (wet ? 1.8 : 1);
@@ -292,8 +293,10 @@ const dayFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, weekday: 'short'
 const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, day: 'numeric', month: 'short' });
 const dayLongFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, weekday: 'long' });
 const dayKeyFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-const hourTzFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', hour12: false });
-const hourInTz = (date) => hourTzFmt.format(date);
+// hourCycle h23 i stället för hour12:false – det senare ger "24" vid midnatt i
+// vissa webbläsare, och då hittas varken dygnsgränsen eller dagnamnet i timraden.
+const hourTzFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' });
+const hourInTz = (date) => Number(hourTzFmt.format(date)) % 24;
 const esc = (t) => String(t).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 const compass = (d) => ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
 
@@ -382,7 +385,7 @@ function renderChart() {
   const rows = state.grid.slice(0, hours + 1);
   const svg = $('chart48');
   const g = chartGeometry();
-  const x = (i) => g.padL + (g.plotW * i) / (rows.length - 1);
+  const x = (i) => g.padL + (g.plotW * i) / Math.max(rows.length - 1, 1);
 
   const temps = rows.flatMap((row) => [row.c.tempMin, row.c.tempMax,
     ...Object.values(row.per).map((v) => v && v.temp)]).filter((v) => typeof v === 'number');
@@ -422,7 +425,7 @@ function renderChart() {
 
   // Dygnsgränser med veckodag
   rows.forEach((row, i) => {
-    if (Number(hourInTz(row.date)) !== 0 || i === 0) return;
+    if (hourInTz(row.date) !== 0 || i === 0) return;
     parts.push(`<line class="daysep" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${g.top - 8}" y2="${g.precipBottom}"/>`);
     parts.push(`<text class="dlab" x="${(x(i) + 5).toFixed(1)}" y="${g.top - 1}">${dayFmt.format(row.date)}</text>`);
   });
@@ -461,7 +464,7 @@ function renderChart() {
   // Tidsaxel – tätare etiketter bara när det finns plats
   const step = g.plotW / rows.length > 9 ? 6 : 12;
   rows.forEach((row, i) => {
-    const hour = Number(hourInTz(row.date));
+    const hour = hourInTz(row.date);
     if (hour % step !== 0) return;
     parts.push(`<text class="xlab" x="${x(i).toFixed(1)}" y="${(g.axisY + 15).toFixed(1)}" text-anchor="middle">${String(hour).padStart(2, '0')}</text>`);
   });
@@ -520,7 +523,7 @@ function renderHours(rows) {
   $('hours').innerHTML = rows.map((row, i) => {
     const c = row.c;
     const day = isDay(row.date);
-    const hour = Number(hourInTz(row.date));
+    const hour = hourInTz(row.date);
     const wet = (c.rate || 0) > 0.02;
     return `<button type="button" class="hcell${day ? '' : ' night'}" data-i="${i}" aria-label="${dayFmt.format(row.date)} ${timeFmt.format(row.date)}">
       <span class="ht">${hour === 0 ? dayFmt.format(row.date) : String(hour).padStart(2, '0')}</span>
@@ -590,6 +593,7 @@ function attachScrub(svg) {
   svg.dataset.scrub = '1';
 
   const at = (ev) => {
+    if (!chartCache) return;
     const { rows, g } = chartCache;
     const box = svg.getBoundingClientRect();
     const px = ((ev.clientX - box.left) / box.width) * g.w;
@@ -619,7 +623,7 @@ function attachScrub(svg) {
   svg.tabIndex = 0;
   svg.addEventListener('keydown', (ev) => {
     const steps = { ArrowLeft: -1, ArrowRight: 1, PageDown: -6, PageUp: 6, Home: -999, End: 999 };
-    if (!(ev.key in steps)) return;
+    if (!(ev.key in steps) || !chartCache) return;
     ev.preventDefault();
     setCursor(ev.key === 'Home' ? 0 : ev.key === 'End' ? chartCache.rows.length - 1 : state.cursor + steps[ev.key]);
   });
@@ -684,7 +688,7 @@ function daySpark(day, lo, hi, maxRate, W) {
 
   // Klockslag längs botten så att kurvan har en tidsaxel
   rows.forEach((row, i) => {
-    const h = Number(hourInTz(row.date));
+    const h = hourInTz(row.date);
     if (![0, 6, 12, 18].includes(h)) return;
     parts.push(`<line class="sp-tick" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="6" y2="${barBottom}"/>`);
     parts.push(`<text class="sp-time" x="${x(i).toFixed(1)}" y="${H - 4}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`);
@@ -725,6 +729,10 @@ const dropletIcon =
 
 function renderDays() {
   const days = state.days;
+  if (!days.length) {
+    $('days').innerHTML = '<p class="skeleton">Källorna räcker inte till en dygnsöversikt just nu.</p>';
+    return;
+  }
   const lo = Math.min(...days.map((d) => d.min));
   const hi = Math.max(...days.map((d) => d.max));
   const span = Math.max(hi - lo, 1);
@@ -744,9 +752,10 @@ function renderDays() {
     : day.key === tomorrowKey ? 'Imorgon' : dayFmt.format(day.date);
 
   const openFirst = window.matchMedia('(min-width: 780px)').matches;
-  // Utfällda dygn ska överleva en omritning (auto-uppdatering, rotation)
-  const wasOpen = new Set([...document.querySelectorAll('#days .day')]
-    .map((el, i) => (el.open ? i : -1)).filter((i) => i >= 0));
+  // Utfällda dygn ska överleva en omritning (auto-uppdatering, rotation) –
+  // även valet att ha alla ihopfällda, så listan finns kvar som facit.
+  const existing = [...document.querySelectorAll('#days .day')];
+  const wasOpen = existing.length ? new Set(existing.map((el, i) => (el.open ? i : -1)).filter((i) => i >= 0)) : null;
   const sparkW = Math.min(Math.max(($('days').clientWidth || 340) - 26, 240), 1200);
 
   $('days').innerHTML = days.map((d, i) => {
@@ -765,7 +774,7 @@ function renderDays() {
       </li>`;
 
     const spark = daySpark(d, sLo, sHi, maxRate, sparkW);
-    const isOpen = wasOpen.size ? wasOpen.has(i) : (i === 0 && openFirst);
+    const isOpen = wasOpen ? wasOpen.has(i) : (i === 0 && openFirst);
     return `<details class="day"${isOpen ? ' open' : ''}>
       <summary>
         <span class="dname">${dagsnamn(d)}<small>${dateFmt.format(d.date)}</small></span>
@@ -814,37 +823,80 @@ function renderFavs() {
       : '');
 }
 
-async function setLocation(loc, { remember = true } = {}) {
+// Bara det som behövs sparas – träfflistans typ och folkmängd ska inte
+// följa med in i favoriterna.
+const slimLoc = (l) => ({ name: l.name, kommun: l.kommun || null, lan: l.lan || null, lat: l.lat, lon: l.lon });
+
+async function setLocation(raw, { remember = true } = {}) {
+  const loc = slimLoc(raw);
   state.loc = loc;
   if (remember) save(STORE.loc, loc);
-  $('place').innerHTML = `${loc.name}<small id="placeSub">${[loc.kommun, loc.lan].filter(Boolean).join(' · ') || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`}</small>`;
+  const sub = [loc.kommun, loc.lan].filter(Boolean).join(' · ') || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`;
+  $('place').innerHTML = `${esc(loc.name)}<small id="placeSub">${esc(sub)}</small>`;
   $('pbName').textContent = loc.name;
   renderFavs();
   await refresh();
 }
 
+// Sidan visar aldrig en annan orts siffror under fel namn: byter man ort
+// medan hämtningen pågår kastas det gamla svaret, och går hämtningen fel
+// för en ny ort töms korten i stället för att stå kvar med förra ortens data.
+let refreshSeq = 0;
+const sameSpot = (a, b) => a && b && a.lat === b.lat && a.lon === b.lon;
+
 async function refresh({ force = false } = {}) {
   const loc = state.loc;
+  const token = ++refreshSeq;
   const btn = $('refresh');
   btn.setAttribute('aria-busy', 'true');
   $('meta').textContent = force ? 'Hämtar färska prognoser…' : 'Hämtar prognoser…';
   try {
     const data = await Sources.loadAll(loc.lat, loc.lon, { force });
+    if (token !== refreshSeq) return;
+    const newSpot = !sameSpot(state.data, data);
+    const grid = buildGrid(data);
+    if (!grid.length) throw new Error('Källorna saknar prognos för de närmaste timmarna');
     state.data = data;
     state.fetched = Date.now();
-    state.grid = buildGrid(data);
-    state.cursor = 0;
-    state.days = buildDays(state.grid, data);
+    state.grid = grid;
+    state.days = buildDays(grid, data);
+    // Ny ort: markören till nu och dygnslistan i utgångsläge. Samma ort
+    // (auto-uppdatering): behåll vad användaren tittar på.
+    if (newSpot) { state.cursor = 0; $('days').innerHTML = ''; }
+    else state.cursor = Math.min(state.cursor || 0, state.range);
     renderSources();
     renderNow();
     renderChart();
     renderDays();
     $('meta').textContent = `Uppdaterad ${timeFmt.format(new Date(data.generated))} · ${data.sources.length} källor · sammanvägning med lika vikt`;
   } catch (err) {
-    $('meta').innerHTML = `<span class="err">Kunde inte hämta prognos: ${err.message}</span>`;
+    if (token !== refreshSeq) return;
+    if (!sameSpot(state.data, loc)) renderEmpty();
+    $('meta').innerHTML = `<span class="err">Kunde inte hämta prognos: ${esc(err.message)}</span>`;
   } finally {
-    btn.removeAttribute('aria-busy');
+    if (token === refreshSeq) btn.removeAttribute('aria-busy');
   }
+}
+
+function renderEmpty() {
+  state.data = null; state.grid = null; state.days = null; chartCache = null;
+  $('nowGlyph').innerHTML = '';
+  $('nowTemp').textContent = '–';
+  $('pbTemp').textContent = '';
+  $('nowDesc').innerHTML = 'Ingen prognos<small>Prova att uppdatera om en stund.</small>';
+  $('nowMetrics').innerHTML = '';
+  $('sourceRows').innerHTML = '';
+  $('agreeBar').style.width = '0%';
+  $('agreePct').textContent = '–';
+  $('agreeText').textContent = 'Enighet mellan källorna';
+  $('srcErrors').textContent = '';
+  $('readout').innerHTML = '<span class="note">Ingen prognos att visa.</span>';
+  const svg = $('chart48');
+  svg.innerHTML = ''; svg.removeAttribute('viewBox'); svg.setAttribute('height', 0);
+  $('hours').innerHTML = '';
+  $('legend').innerHTML = '';
+  $('hourTable').innerHTML = '';
+  $('days').innerHTML = '<p class="skeleton">Ingen prognos att visa.</p>';
 }
 
 function useGeolocation() {
@@ -866,7 +918,7 @@ function useGeolocation() {
 function initSearch() {
   const input = $('q');
   const box = $('results');
-  let timer;
+  let timer, seq = 0;
 
   const close = () => box.classList.remove('open');
 
@@ -875,8 +927,12 @@ function initSearch() {
     const q = input.value.trim();
     if (q.length < 2) return close();
     timer = setTimeout(async () => {
+      // På en långsam mobiluppkoppling kan svaret på "sto" komma efter
+      // svaret på "stock" – bara den senaste sökningen får rita listan.
+      const mine = ++seq;
       try {
         const results = await Sources.searchPlaces(q);
+        if (mine !== seq) return;
         if (!results.length) { box.innerHTML = '<button disabled>Ingen träff</button>'; box.classList.add('open'); return; }
         box.innerHTML = results.map((r, i) => {
           const rad2 = [r.kommun, r.lan, r.folk > 200 ? `${r.folk.toLocaleString('sv-SE')}\u00a0inv.` : null]
@@ -894,9 +950,13 @@ function initSearch() {
           closePanel();
           setLocation(r);
         }));
-      } catch { close(); }
+      } catch { if (mine === seq) close(); }
     }, 220);
   });
+
+  // Ett klick i listan ska inte först blåsa ut fokus ur sökfältet och
+  // därmed stänga listan innan klicket hunnit landa.
+  box.addEventListener('mousedown', (e) => e.preventDefault());
 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' && box.classList.contains('open')) {
@@ -945,7 +1005,7 @@ function initTheme() {
     else delete document.documentElement.dataset.theme;
     save(STORE.theme, next);
     syncThemeColor();
-    if (state.grid) renderChart();
+    // Allt ritat använder CSS-variabler, så inget behöver ritas om.
   });
 }
 
@@ -1096,17 +1156,23 @@ async function boot() {
     b.setAttribute('aria-pressed', String(Number(b.dataset.range) === state.range)));
   $('rangeLabel').textContent = state.range;
 
-  // Diagrammet ritas om när kortet byter bredd (rotation, delad skärm)
-  let resizeTimer;
+  // Diagrammet ritas om när kortet byter bredd (rotation, delad skärm) – men
+  // bara då. Mobilwebbläsare skickar resize varje gång adressfältet fälls in
+  // vid rullning, och en omritning mitt i det rycker till i timraden.
+  const chartWrap = document.querySelector('.chart-wrap');
+  let resizeTimer, lastW = chartWrap.clientWidth;
   const redraw = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      const w = chartWrap.clientWidth;
+      if (w === lastW) return;
+      lastW = w;
       if (state.grid) renderChart();
       if (state.days) renderDays();
     }, 120);
   };
-  window.addEventListener('resize', redraw);
-  if (window.ResizeObserver) new ResizeObserver(redraw).observe(document.querySelector('.chart-wrap'));
+  if (window.ResizeObserver) new ResizeObserver(redraw).observe(chartWrap);
+  else window.addEventListener('resize', redraw);
 
   // Skugga under topplisten så fort sidan rullas
   const bar = document.querySelector('.topbar');
