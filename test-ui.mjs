@@ -54,6 +54,17 @@ function yrBody() {
   return { type: 'Feature', properties: { meta: { updated_at: iso(0) }, timeseries } };
 }
 
+// MET sunrise 3.0 – registreras efter den allmänna met.no-regeln så att den
+// vinner (Playwright provar senast registrerade först).
+const day = new Date().toISOString().slice(0, 10);
+function sunriseRoute(r) {
+  const url = r.request().url();
+  const body = url.includes('/moon')
+    ? { properties: { body: 'Moon', moonrise: { time: `${day}T03:08+02:00` }, moonset: { time: `${day}T18:59+02:00` }, moonphase: 331.48 } }
+    : { properties: { body: 'Sun', sunrise: { time: `${day}T05:56+02:00` }, sunset: { time: `${day}T19:21+02:00` }, solarnoon: { visible: true }, solarmidnight: { visible: false } } };
+  return r.fulfill(json(body));
+}
+
 // Open-Meteo, timvis hela vägen.
 function ecmwfBody() {
   const time = [], temperature_2m = [], precipitation = [], precipitation_probability = [],
@@ -77,6 +88,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 await ctx.route('**opendata-download-metfcst.smhi.se/**', (r) => r.fulfill(json(smhiBody())));
 await ctx.route('**api.met.no/**', (r) => r.fulfill(json(yrBody())));
 await ctx.route('**api.open-meteo.com/**', (r) => r.fulfill(json(ecmwfBody())));
+await ctx.route('**api.met.no/weatherapi/sunrise/**', sunriseRoute);
 const geoSvar = {
   results: [
     { name: 'Sundsvall', feature_code: 'PPLA', admin1: 'Västernorrlands län', admin2: 'Sundsvalls kommun', latitude: 62.39, longitude: 17.31, population: 58807 },
@@ -110,6 +122,16 @@ console.log(JSON.stringify(await page.evaluate(() => ({
   meta: document.getElementById('meta').textContent,
   overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
 })), null, 1));
+
+// Sol och måne: MET:s tider ska ha ersatt reserven, månfasen namnges,
+// och den lokala beräkningen ska klara midnattssol och polarnatt
+console.log('sol/mane:', JSON.stringify(await page.evaluate(() => ({
+  rad: [...document.querySelectorAll('#sunMoon .sm')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()),
+  manskiva: !!document.querySelector('#sunMoon .moon-lit'),
+  kiruna: { juni: sunTimes('2026-06-21', 67.85, 20.22).midnightSun, dec: sunTimes('2026-12-21', 67.85, 20.22).polarNight },
+  sthlmJuni: sunTimes('2026-06-21', 59.33, 18.07).minutes,
+  dygnSol: document.querySelector('#days .d-sun')?.textContent.trim(),
+}))));
 
 // Sökningen ska byta plats och spara den
 await page.fill('#q', 'Sundsvall');
@@ -235,6 +257,7 @@ for (const [name, w, h, dpr] of devices) {
   await d.route('**opendata-download-metfcst.smhi.se/**', (r) => r.fulfill(json(smhiBody())));
   await d.route('**api.met.no/**', (r) => r.fulfill(json(yrBody())));
   await d.route('**api.open-meteo.com/**', (r) => r.fulfill(json(ecmwfBody())));
+  await d.route('**api.met.no/weatherapi/sunrise/**', sunriseRoute);
   const mp = await d.newPage();
   mp.on('pageerror', (e) => problems.push(`${name} pageerror: ${e.message}`));
   await mp.goto(base, { waitUntil: 'networkidle' });

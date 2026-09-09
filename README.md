@@ -117,6 +117,21 @@ färre än sex timmar kvar faller ur listan – sent på kvällen börjar den al
 imorgon. Etiketterna **Idag** och **Imorgon** sätts därför utifrån datumet, inte
 utifrån vilken rad som råkar ligga först.
 
+## Sol och måne
+
+Under mätvärdena i hjältekortet står solens upp- och nedgång, dagslängden och
+hur mycket den ändrats mot igår, samt månens fas med en ritad månskiva,
+dagar till nästa full- eller nymåne och månens upp- och nedgång. Tiderna
+kommer från MET Norways `sunrise/3.0` (samma leverantör som Yr, ett anrop per
+ort och dygn, cachat ett dygn). Svarar det inte räknas sol och månfas lokalt i
+webbläsaren: solhöjden minut för minut över dygnet ger uppgång, nedgång och
+dagslängd inom ett par minuter, och månfasen räknas från en känd nymåne och
+den synodiska månaden. Dagslängdens förändring och soltiderna i den utfällda
+dygnsraden i 10-dygnslistan använder alltid den lokala beräkningen.
+
+Norr om polcirkeln finns dygn utan upp- eller nedgång; då står det
+**Midnattssol** eller **Polarnatt** i stället för ett streck.
+
 ## Feedback
 
 Sidfoten har en knapp som öppnar ett färdigt mejl med ort, tidsspann, källor och

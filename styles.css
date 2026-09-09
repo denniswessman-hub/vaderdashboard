@@ -339,6 +339,25 @@ button, summary, .chip, a { -webkit-tap-highlight-color: transparent; touch-acti
   .metric b { font-size: 15.5px; }
 }
 
+/* ---------- Sol och måne ---------- */
+
+.sunmoon { display: grid; gap: 8px; margin-top: 8px; }
+.sunmoon:empty { display: none; }
+@media (min-width: 560px) { .sunmoon { grid-template-columns: 1fr 1fr; } }
+.sm {
+  display: flex; align-items: center; gap: 11px;
+  background: var(--surface-2); border-radius: 14px; padding: 9px 12px; min-width: 0;
+}
+.sm > div { min-width: 0; }
+.sm b { display: block; font-size: 14.5px; font-weight: 580; font-variant-numeric: tabular-nums; }
+.sm span { display: block; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sm-ic { width: 28px; height: 28px; flex: none; }
+.moon-dark { fill: var(--border-strong); }
+.moon-lit { fill: #edc44a; }
+.moon-rim { stroke: var(--text-muted); stroke-width: 1; opacity: .6; }
+:root[data-theme="dark"] .moon-dark { fill: #3a3a36; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .moon-dark { fill: #3a3a36; } }
+
 /* ---------- Källkort ---------- */
 
 .sources { display: grid; gap: 8px; align-content: start; }
@@ -531,9 +550,12 @@ svg.chart .cursor .dot { fill: var(--text-primary); }
 
 .day .detail { border-top: 1px solid var(--border); padding: 12px; background: var(--surface-2); }
 .d-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px;
 }
+.d-head > span:first-child { margin-right: auto; }
+.d-sun { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.d-sun .sm-ic { width: 14px; height: 14px; }
 .d-agree { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .mini {
   display: inline-block; width: 34px; height: 5px; border-radius: 999px;

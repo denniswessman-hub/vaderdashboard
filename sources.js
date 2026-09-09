@@ -323,5 +323,30 @@ const Sources = (() => {
     }
   }
 
-  return { loadAll, searchPlaces, reverseGeocode };
+  /* ---------- Sol och måne ---------- */
+
+  // MET Norways sunrise-API ger sol- och måntider samt månfas för ett dygn.
+  // Ett svar per ort och dygn räcker, så det cachas ett helt dygn. Vid
+  // midnattssol eller polarnatt är upp- och nedgång null; då säger
+  // solarmidnight/solarnoon.visible vilket av de två som råder.
+  // Månfasen är grader 0–360: 0 nymåne, 90 första kvarteret, 180 fullmåne.
+  async function sunMoon(lat, lon, date, offset) {
+    const key = `vd.cache.sun.${date}.${lat.toFixed(3)},${lon.toFixed(3)}`;
+    return cached(key, async () => {
+      const q = `?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&date=${date}&offset=${encodeURIComponent(offset)}`;
+      const base = 'https://api.met.no/weatherapi/sunrise/3.0/';
+      const [sun, moon] = await Promise.all([getJson(base + 'sun' + q, 8000), getJson(base + 'moon' + q, 8000)]);
+      const s = sun.properties || {}, m = moon.properties || {};
+      const t = (o) => (o && o.time ? o.time : null);
+      return {
+        sunrise: t(s.sunrise), sunset: t(s.sunset),
+        midnightSun: !t(s.sunrise) && !!s.solarmidnight?.visible,
+        polarNight: !t(s.sunrise) && s.solarnoon && s.solarnoon.visible === false,
+        moonrise: t(m.moonrise), moonset: t(m.moonset),
+        phase: typeof m.moonphase === 'number' ? m.moonphase / 360 : null,
+      };
+    }, 24 * 3600e3);
+  }
+
+  return { loadAll, searchPlaces, reverseGeocode, sunMoon };
 })();

@@ -60,6 +60,96 @@ function sunElevation(date, lat, lon) {
 const isDay = (date) => !state.loc || sunElevation(date, state.loc.lat, state.loc.lon) > -1;
 
 /* ------------------------------------------------------------------ *
+ * Sol och måne – räknas lokalt som reserv och för dygnslistan; MET:s
+ * sunrise-API ger de exakta tiderna och månens upp- och nedgång.
+ * ------------------------------------------------------------------ */
+
+// Svensk tids avvikelse från UTC vid en viss tidpunkt, i minuter (60/120).
+function tzOffsetMin(date) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(+p.year, p.month - 1, +p.day, +p.hour % 24, +p.minute);
+  return Math.round((asUtc - date.getTime()) / 60000);
+}
+const tzOffsetStr = (date) => {
+  const m = tzOffsetMin(date);
+  return `${m < 0 ? '-' : '+'}${String(Math.floor(Math.abs(m) / 60)).padStart(2, '0')}:${String(Math.abs(m) % 60).padStart(2, '0')}`;
+};
+// Midnatt svensk tid för ett datum "ÅÅÅÅ-MM-DD"
+function localMidnight(dayKey) {
+  const guess = Date.parse(`${dayKey}T00:00:00Z`);
+  return new Date(guess - tzOffsetMin(new Date(guess)) * 60000);
+}
+
+// Solens upp- och nedgång ett dygn: minut för minut letas övergångarna
+// förbi −0,833° (horisonten sedd med ljusbrytning). Dagslängden räknas som
+// antalet minuter ovanför – det blir rätt även när nedgången kommer före
+// uppgången, som nära midnattssolen.
+const SUN_H = -0.833;
+const sunCache = new Map();
+function sunTimes(dayKey, lat, lon) {
+  const ck = `${dayKey}|${lat},${lon}`;
+  if (sunCache.has(ck)) return sunCache.get(ck);
+  const start = localMidnight(dayKey).getTime();
+  let rise = null, set = null, up = 0;
+  let prev = sunElevation(new Date(start), lat, lon);
+  for (let m = 1; m <= 1440; m++) {
+    const d = new Date(start + m * 60000);
+    const e = sunElevation(d, lat, lon);
+    if (prev <= SUN_H && e > SUN_H && !rise) rise = d;
+    if (prev > SUN_H && e <= SUN_H) set = d;
+    if (e > SUN_H) up++;
+    prev = e;
+  }
+  const out = { rise, set, minutes: up, midnightSun: !rise && !set && up > 0, polarNight: !rise && !set && up === 0 };
+  sunCache.set(ck, out);
+  return out;
+}
+
+// Månfas 0–1 från en känd nymåne (6 jan 2000 18:14 UTC) och synodisk månad.
+const SYNODIC = 29.530588853;
+const moonPhaseAt = (date) => (((date.getTime() / 864e5 - 10962.76) / SYNODIC) % 1 + 1) % 1;
+
+const PHASE_NAMES = ['Nymåne', 'Tilltagande skära', 'Första kvarteret', 'Tilltagande måne',
+  'Fullmåne', 'Avtagande måne', 'Sista kvarteret', 'Avtagande skära'];
+const phaseName = (p) => PHASE_NAMES[Math.round(p * 8) % 8];
+
+function phaseNext(p) {
+  const toFull = ((0.5 - p) % 1 + 1) % 1 * SYNODIC;
+  const toNew = ((1 - p) % 1) * SYNODIC;
+  const [what, days] = toFull <= toNew ? ['Fullmåne', toFull] : ['Nymåne', toNew];
+  const n = Math.round(days);
+  return n === 0 ? `${what} idag` : `${what} om ${n} ${n === 1 ? 'dag' : 'dagar'}`;
+}
+
+// Månskivan: den belysta delen ligger mellan kanten på den ljusa sidan och
+// skuggkanten, som är en ellips vars bredd följer fasen.
+function moonGlyph(p) {
+  const r = 10, c = 12;
+  const k = Math.cos(2 * Math.PI * p);            // 1 nymåne, −1 fullmåne
+  // Skäran ritas aldrig tunnare än ett par pixlar – annars syns den inte i
+  // 28 px – och de sista graderna före nymåne visas som helt mörk skiva.
+  const lit = (1 - k) / 2;
+  if (lit < 0.03) {
+    return `<svg viewBox="0 0 24 24" class="sm-ic moon" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" class="moon-dark"/>` +
+      `<circle cx="${c}" cy="${c}" r="${r}" fill="none" class="moon-rim"/></svg>`;
+  }
+  const rx = Math.min(Math.abs(k) * r, r - 2.6).toFixed(2);
+  const waxing = p < 0.5;
+  const limbSweep = waxing ? 1 : 0;                // höger sida belyst när månen växer
+  const termSweep = waxing ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+  const d = `M${c} ${c - r}A${r} ${r} 0 0 ${limbSweep} ${c} ${c + r}A${rx} ${r} 0 0 ${termSweep} ${c} ${c - r}Z`;
+  return `<svg viewBox="0 0 24 24" class="sm-ic moon" aria-hidden="true">` +
+    `<circle cx="${c}" cy="${c}" r="${r}" class="moon-dark"/><path d="${d}" class="moon-lit"/>` +
+    `<circle cx="${c}" cy="${c}" r="${r}" fill="none" class="moon-rim"/></svg>`;
+}
+
+const sunIcon = '<svg viewBox="0 0 24 24" class="sm-ic sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="#f2a516"/>' +
+  '<g stroke="#f2a516" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g></svg>';
+
+/* ------------------------------------------------------------------ *
  * Symbolgrafik
  * ------------------------------------------------------------------ */
 
@@ -333,6 +423,54 @@ function renderNow() {
   $('agreeBar').style.background = pct >= 75 ? 'var(--good)' : pct >= 50 ? 'var(--warning)' : 'var(--serious)';
   $('agreePct').textContent = `${pct} %`;
   $('agreeText').textContent = pct >= 75 ? 'Källorna är eniga' : pct >= 50 ? 'Källorna är delvis oeniga' : 'Källorna säger olika saker';
+}
+
+/* ---------- Sol och måne i hjältekortet ---------- */
+
+const fmtLen = (min) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')} min`;
+const fmtDelta = (min) => (Math.abs(min) < 0.5 ? 'Lika lång som igår'
+  : `${Math.round(Math.abs(min))} min ${min > 0 ? 'längre' : 'kortare'} än igår`);
+
+// Reserven (lokal beräkning) ritas direkt så att raden aldrig står tom,
+// sedan skrivs den över med MET:s tider när svaret kommer.
+function paintSunMoon(local, info) {
+  const sun = info && (info.sunrise || info.midnightSun || info.polarNight)
+    ? { rise: info.sunrise && new Date(info.sunrise), set: info.sunset && new Date(info.sunset), midnightSun: info.midnightSun, polarNight: info.polarNight }
+    : local.sun;
+  const upDown = (a, b) => `Upp ${a ? timeFmt.format(a) : '–'} · Ner ${b ? timeFmt.format(b) : '–'}`;
+  let sunTop, sunSub;
+  if (sun.midnightSun) { sunTop = 'Midnattssol'; sunSub = ['Solen går inte ner idag']; }
+  else if (sun.polarNight) { sunTop = 'Polarnatt'; sunSub = ['Solen går inte upp idag']; }
+  else {
+    sunTop = upDown(sun.rise, sun.set);
+    sunSub = [`Dagslängd ${fmtLen(local.sun.minutes)}`, fmtDelta(local.delta)];
+  }
+
+  const p = info && typeof info.phase === 'number' ? info.phase : local.phase;
+  const moonSub = [phaseNext(p)];
+  if (info && (info.moonrise || info.moonset)) {
+    moonSub.push(upDown(info.moonrise && new Date(info.moonrise), info.moonset && new Date(info.moonset)));
+  }
+
+  const lines = (xs) => xs.map((x) => `<span>${x}</span>`).join('');
+  $('sunMoon').innerHTML = `
+    <div class="sm" aria-label="Solen">${sunIcon}<div><b>${sunTop}</b>${lines(sunSub)}</div></div>
+    <div class="sm" aria-label="Månen">${moonGlyph(p)}<div><b>${phaseName(p)}</b>${lines(moonSub)}</div></div>`;
+}
+
+async function renderSunMoon() {
+  const loc = state.loc;
+  if (!loc) return;
+  const now = new Date();
+  const today = dayKeyFmt.format(now);
+  const yesterday = dayKeyFmt.format(new Date(now.getTime() - 864e5));
+  const sun = sunTimes(today, loc.lat, loc.lon);
+  const local = { sun, delta: sun.minutes - sunTimes(yesterday, loc.lat, loc.lon).minutes, phase: moonPhaseAt(now) };
+  paintSunMoon(local, null);
+  try {
+    const info = await Sources.sunMoon(loc.lat, loc.lon, today, tzOffsetStr(now));
+    if (state.loc === loc) paintSunMoon(local, info);
+  } catch { /* reserven står kvar */ }
 }
 
 function renderSources() {
@@ -775,6 +913,9 @@ function renderDays() {
 
     const spark = daySpark(d, sLo, sHi, maxRate, sparkW);
     const isOpen = wasOpen ? wasOpen.has(i) : (i === 0 && openFirst);
+    const sun = sunTimes(d.key, state.loc.lat, state.loc.lon);
+    const sunText = sun.midnightSun ? 'Midnattssol' : sun.polarNight ? 'Polarnatt'
+      : `${sun.rise ? timeFmt.format(sun.rise) : '–'}–${sun.set ? timeFmt.format(sun.set) : '–'}`;
     return `<details class="day"${isOpen ? ' open' : ''}>
       <summary>
         <span class="dname">${dagsnamn(d)}<small>${dateFmt.format(d.date)}</small></span>
@@ -790,6 +931,7 @@ function renderDays() {
       <div class="detail">
         <div class="d-head">
           <span>Dygnets temperatur${spark.wet ? ' · staplar = nederbörd' : ''}</span>
+          <span class="d-sun" title="Soluppgång och solnedgång">${sunIcon}${sunText}</span>
           <span class="d-agree" title="Hur eniga källorna är om dygnet">
             <span class="mini"><i style="width:${pct}%;background:${pct >= 75 ? 'var(--good)' : pct >= 50 ? 'var(--warning)' : 'var(--serious)'}"></i></span>${pct} % enighet
           </span>
@@ -850,6 +992,7 @@ async function refresh({ force = false } = {}) {
   const btn = $('refresh');
   btn.setAttribute('aria-busy', 'true');
   $('meta').textContent = force ? 'Hämtar färska prognoser…' : 'Hämtar prognoser…';
+  renderSunMoon();   // oberoende av prognoserna – visas även om de fallerar
   try {
     const data = await Sources.loadAll(loc.lat, loc.lon, { force });
     if (token !== refreshSeq) return;
