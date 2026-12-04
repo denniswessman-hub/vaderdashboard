@@ -5,10 +5,9 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "node dev-server.mjs",
-    "dev:mock": "MOCK=1 node dev-server.mjs",
+    "dev": "node serve.mjs",
     "test:ui": "node test-ui.mjs"
   },
   "engines": { "node": ">=18" },
-  "devDependencies": { "playwright": "^1.49.0" }
+  "devDependencies": { "playwright": "^1.62.1" }
 }

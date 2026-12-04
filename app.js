@@ -663,12 +663,17 @@ function renderHours(rows) {
     const day = isDay(row.date);
     const hour = hourInTz(row.date);
     const wet = (c.rate || 0) > 0.02;
-    return `<button type="button" class="hcell${day ? '' : ' night'}" data-i="${i}" aria-label="${dayFmt.format(row.date)} ${timeFmt.format(row.date)}">
-      <span class="ht">${hour === 0 ? dayFmt.format(row.date) : String(hour).padStart(2, '0')}</span>
+    const timeLabel = hour === 0 ? dayFmt.format(row.date) : String(hour).padStart(2, '0');
+    const temperature = fmtTemp(c.temp);
+    const precipitation = wet ? fmtNum(c.rate, 1) : '·';
+    const wind = c.wind === null ? '–' : Math.round(c.wind);
+    const accessibleLabel = `${timeLabel} ${temperature} ${precipitation} ${wind}. ${dayFmt.format(row.date)} ${timeFmt.format(row.date)}. Temperatur, nederbörd i millimeter per timme och vind i meter per sekund.`;
+    return `<button type="button" class="hcell${day ? '' : ' night'}" data-i="${i}" aria-label="${esc(accessibleLabel)}" aria-pressed="false">
+      <span class="ht">${timeLabel}</span>
       <svg class="hg" viewBox="0 0 64 64" aria-hidden="true">${glyph(c.symbol, day)}</svg>
-      <span class="hv">${fmtTemp(c.temp)}</span>
-      <span class="hp${wet ? ' wet' : ''}">${wet ? fmtNum(c.rate, 1) : '·'}</span>
-      <span class="hw">${windArrow(c.dir)}<b>${c.wind === null ? '–' : Math.round(c.wind)}</b></span>
+      <span class="hv">${temperature}</span>
+      <span class="hp${wet ? ' wet' : ''}">${precipitation}</span>
+      <span class="hw">${windArrow(c.dir)}<b>${wind}</b></span>
     </button>`;
   }).join('');
 }
@@ -676,7 +681,11 @@ function renderHours(rows) {
 function highlightHour(i, scroll = true) {
   const strip = $('hours');
   const cells = strip.children;
-  for (let k = 0; k < cells.length; k++) cells[k].classList.toggle('on', k === i);
+  for (let k = 0; k < cells.length; k++) {
+    const selected = k === i;
+    cells[k].classList.toggle('on', selected);
+    cells[k].setAttribute('aria-pressed', String(selected));
+  }
   const cell = cells[i];
   if (!cell || !scroll) return;
   // Håll den markerade timmen i bild utan att röra sidans egen rullning
