@@ -11,7 +11,8 @@
   --border-strong: #c6c3ba;
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
-  --text-muted: #78766f;
+  --text-muted: #68665f;
+  --precip-text: #1b5fac;
   --series-smhi: #2a78d6;
   --series-yr: #eb6834;
   --series-klart: #1baf7a;
@@ -37,6 +38,7 @@
     --text-primary: #ffffff;
     --text-secondary: #c3c2b7;
     --text-muted: #93918a;
+    --precip-text: #72acff;
     --series-smhi: #3987e5;
     --series-yr: #d95926;
     --series-klart: #199e70;
@@ -56,6 +58,7 @@
   --text-primary: #ffffff;
   --text-secondary: #c3c2b7;
   --text-muted: #93918a;
+  --precip-text: #72acff;
   --series-smhi: #3987e5;
   --series-yr: #d95926;
   --series-klart: #199e70;
@@ -491,7 +494,7 @@ svg.chart .cursor .dot { fill: var(--text-primary); }
 .hcell .hg { width: 30px; height: 30px; }
 .hcell .hv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hcell .hp { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; min-height: 15px; }
-.hcell .hp.wet { color: var(--series-smhi); font-weight: 600; }
+.hcell .hp.wet { color: var(--precip-text); font-weight: 600; }
 .hcell .hw { display: flex; align-items: center; gap: 2px; font-size: 11.5px; color: var(--text-muted); }
 .hcell .hw b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .hcell .arr { width: 13px; height: 13px; color: var(--text-secondary); }
@@ -539,7 +542,7 @@ svg.chart .cursor .dot { fill: var(--text-primary); }
   display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px;
   font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.day .pr.wet { color: var(--series-smhi); font-weight: 560; }
+.day .pr.wet { color: var(--precip-text); font-weight: 560; }
 .day .pr.dry { color: var(--text-muted); }
 .day .pr .drop { width: 13px; height: 13px; fill: currentColor; }
 .day .chev { width: 18px; height: 18px; color: var(--text-muted); transition: transform .15s; }
